@@ -1,0 +1,28 @@
+name: Hata bildirimi
+description: Uygulama, firmware veya servisle ilgili bir sorun
+labels: [hata]
+body:
+  - type: dropdown
+    id: bolum
+    attributes:
+      label: Bölüm
+      options: [Mobil uygulama, ESP32 firmware, Kişi sayım servisi, MQTT / ağ]
+    validations:
+      required: true
+  - type: textarea
+    id: ne-oldu
+    attributes:
+      label: Ne oldu?
+      description: Beklenen ve gerçekleşen davranış
+    validations:
+      required: true
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: Tekrar etme adımları
+  - type: textarea
+    id: kayit
+    attributes:
+      label: Kayıtlar
+      description: Seri monitör çıktısı, Akış ekranındaki mesaj veya ekran görüntüsü
+      render: text
