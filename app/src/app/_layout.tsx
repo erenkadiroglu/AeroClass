@@ -1,0 +1,91 @@
+import {
+  Archivo_400Regular,
+  Archivo_500Medium,
+  Archivo_600SemiBold,
+  Archivo_700Bold,
+  useFonts,
+} from '@expo-google-fonts/archivo';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect, useState } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { initNotifications } from '@/services/notifications';
+import { refreshEvaluation, startRuntime, stopRuntime } from '@/services/runtime';
+import { useSettings } from '@/store/settings';
+import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
+import { font } from '@/theme/tokens';
+
+void SplashScreen.preventAutoHideAsync();
+
+/** Ayarlar yüklendikten sonra veri akışını başlatır; kaynak veya broker değişince yeniden bağlanır. */
+function RuntimeController() {
+  const [hydrated, setHydrated] = useState(useSettings.persist.hasHydrated());
+  const source = useSettings((s) => s.source);
+  const mqtt = useSettings((s) => s.mqtt);
+  const thresholds = useSettings((s) => s.thresholds);
+  const notifications = useSettings((s) => s.notifications);
+
+  useEffect(() => useSettings.persist.onFinishHydration(() => setHydrated(true)), []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    startRuntime();
+    return stopRuntime;
+  }, [hydrated, source, mqtt.url, mqtt.username, mqtt.password, mqtt.prefix, mqtt.roomId]);
+
+  useEffect(() => {
+    if (hydrated) refreshEvaluation();
+  }, [hydrated, thresholds]);
+
+  useEffect(() => {
+    if (hydrated && notifications) void initNotifications();
+  }, [hydrated, notifications]);
+
+  return null;
+}
+
+function Navigator() {
+  const c = useTheme();
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(c.bg);
+  }, [c.bg]);
+  return (
+    <>
+      <StatusBar style={c.scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: c.bg },
+          headerTintColor: c.text,
+          headerTitleStyle: { fontFamily: font.semibold },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: c.bg },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="metric/[key]" options={{ title: '', headerBackTitle: 'Geri' }} />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  const [loaded, error] = useFonts({ Archivo_400Regular, Archivo_500Medium, Archivo_600SemiBold, Archivo_700Bold });
+
+  useEffect(() => {
+    if (loaded || error) void SplashScreen.hideAsync();
+  }, [loaded, error]);
+
+  if (!loaded && !error) return null;
+
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <RuntimeController />
+        <Navigator />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
