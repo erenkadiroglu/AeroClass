@@ -1,0 +1,171 @@
+import { create } from 'zustand';
+
+import type { Evaluation } from '@/domain/evaluate';
+import type {
+  Channel,
+  ConnectionState,
+  FlowMessage,
+  MetricKey,
+  NodeId,
+  NodeStatus,
+  Occupancy,
+  Severity,
+  Telemetry,
+} from '@/domain/types';
+
+export interface Point {
+  t: number;
+  v: number;
+}
+
+export interface ChannelStats {
+  count: number;
+  bytes: number;
+  invalid: number;
+  lastTs: number;
+  /** Son 10 saniyedeki mesaj zamanları (hız hesabı için) */
+  recent: number[];
+}
+
+export interface AlertEntry {
+  id: string;
+  adviceId: string;
+  severity: Severity;
+  icon: string;
+  title: string;
+  detail: string;
+  ts: number;
+  read: boolean;
+}
+
+/** Ham veride tutulan süre (5 dk ve 30 dk grafikleri bu veriden çizilir) */
+export const RAW_WINDOW_MS = 30 * 60 * 1000;
+/** Dakikalık ortalamalarda tutulan süre (24 sa grafiği) */
+export const AGG_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_MESSAGES = 250;
+const MAX_ALERTS = 200;
+
+const emptyHistory = (): Record<MetricKey, Point[]> => ({ co2: [], temp: [], hum: [], noise: [], lux: [], people: [] });
+const emptyStats = (): Record<Channel, ChannelStats> => ({
+  telemetry: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
+  occupancy: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
+  status: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
+  command: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
+});
+
+export interface LiveState {
+  connection: ConnectionState;
+  connectionDetail?: string;
+  connectedSince?: number;
+  telemetry?: Telemetry;
+  occupancy?: Occupancy;
+  nodes: Partial<Record<NodeId, NodeStatus>>;
+  history: Record<MetricKey, Point[]>;
+  minutely: Record<MetricKey, Point[]>;
+  evaluation?: Evaluation;
+  messages: FlowMessage[];
+  stats: Record<Channel, ChannelStats>;
+  alerts: AlertEntry[];
+  /** Sunum için: Akış ekranındaki mesaj listesini dondurur */
+  paused: boolean;
+
+  setConnection: (s: ConnectionState, detail?: string) => void;
+  pushMessage: (m: FlowMessage) => void;
+  setTelemetry: (t: Telemetry) => void;
+  setOccupancy: (o: Occupancy) => void;
+  setNode: (id: NodeId, s: NodeStatus) => void;
+  setEvaluation: (e: Evaluation) => void;
+  appendMinutely: (key: MetricKey, p: Point) => void;
+  restoreMinutely: (m: Record<MetricKey, Point[]>) => void;
+  addAlert: (a: AlertEntry) => void;
+  markAlertsRead: () => void;
+  clearAlerts: () => void;
+  setPaused: (p: boolean) => void;
+  resetSession: () => void;
+}
+
+function pushPoint(arr: Point[], p: Point, windowMs: number): Point[] {
+  const cutoff = p.t - windowMs;
+  let start = 0;
+  while (start < arr.length && arr[start]!.t < cutoff) start++;
+  const next = start > 0 ? arr.slice(start) : arr.slice();
+  next.push(p);
+  return next;
+}
+
+export const useLive = create<LiveState>()((set) => ({
+  connection: 'idle',
+  nodes: {},
+  history: emptyHistory(),
+  minutely: emptyHistory(),
+  messages: [],
+  stats: emptyStats(),
+  alerts: [],
+  paused: false,
+
+  setConnection: (connection, connectionDetail) =>
+    set((s) => ({
+      connection,
+      connectionDetail,
+      connectedSince: connection === 'online' ? (s.connection === 'online' ? s.connectedSince : Date.now()) : undefined,
+    })),
+
+  pushMessage: (m) =>
+    set((s) => {
+      const st = s.stats[m.channel];
+      const recent = st.recent.filter((t) => m.ts - t < 10_000);
+      recent.push(m.ts);
+      return {
+        messages: s.paused ? s.messages : [m, ...s.messages].slice(0, MAX_MESSAGES),
+        stats: {
+          ...s.stats,
+          [m.channel]: {
+            count: st.count + 1,
+            bytes: st.bytes + m.bytes,
+            invalid: st.invalid + (m.valid ? 0 : 1),
+            lastTs: m.ts,
+            recent,
+          },
+        },
+      };
+    }),
+
+  setTelemetry: (t) =>
+    set((s) => {
+      const h = { ...s.history };
+      (['co2', 'temp', 'hum', 'noise', 'lux'] as const).forEach((k) => {
+        if (Number.isFinite(t[k])) h[k] = pushPoint(h[k], { t: t.ts, v: t[k] }, RAW_WINDOW_MS);
+      });
+      return { telemetry: t, history: h };
+    }),
+
+  setOccupancy: (o) =>
+    set((s) => ({
+      occupancy: o,
+      history: { ...s.history, people: pushPoint(s.history.people, { t: o.ts, v: o.count }, RAW_WINDOW_MS) },
+    })),
+
+  setNode: (id, status) => set((s) => ({ nodes: { ...s.nodes, [id]: status } })),
+  setEvaluation: (evaluation) => set({ evaluation }),
+
+  appendMinutely: (key, p) =>
+    set((s) => ({ minutely: { ...s.minutely, [key]: pushPoint(s.minutely[key], p, AGG_WINDOW_MS) } })),
+  restoreMinutely: (m) => set({ minutely: { ...emptyHistory(), ...m } }),
+
+  addAlert: (a) => set((s) => ({ alerts: [a, ...s.alerts].slice(0, MAX_ALERTS) })),
+  markAlertsRead: () => set((s) => ({ alerts: s.alerts.map((a) => (a.read ? a : { ...a, read: true })) })),
+  clearAlerts: () => set({ alerts: [] }),
+  setPaused: (paused) => set({ paused }),
+
+  resetSession: () =>
+    set({
+      telemetry: undefined,
+      occupancy: undefined,
+      nodes: {},
+      history: emptyHistory(),
+      minutely: emptyHistory(),
+      evaluation: undefined,
+      messages: [],
+      stats: emptyStats(),
+    }),
+}));
