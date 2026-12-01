@@ -1,0 +1,4 @@
+ultralytics>=8.3.0
+opencv-python>=4.10
+paho-mqtt>=2.1
+python-dotenv>=1.0

@@ -1,0 +1,14 @@
+[project]
+name = "aeroclass-vision"
+version = "1.0.0"
+description = "AeroClass kişi sayım servisi (Tapo C200 + YOLO + MQTT)"
+requires-python = ">=3.10"
+authors = [{ name = "Eren KADİROĞLU" }]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
