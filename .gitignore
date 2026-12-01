@@ -1,0 +1,10 @@
+# İşletim sistemi ve editör
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# Ortam dosyaları
+.env
+.env.*
+!.env.example
