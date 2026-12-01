@@ -101,15 +101,14 @@ Adım adım rehber: [docs/KURULUM.md](docs/KURULUM.md) · Bağlantı şeması: [
 
 ## APK üretimi
 
-`v` ile başlayan bir etiket gönderildiğinde GitHub Actions APK'yı derleyip Sürümler sayfasına ekler:
+`app/` klasöründe bir değişiklik `main`'e gönderildiğinde GitHub Actions APK'yı derler. APK, ilgili çalışmanın
+özet sayfasındaki **Artifacts** bölümünden indirilir ve 90 gün saklanır. Actions sekmesinde
+**Android APK → Run workflow** ile elle de başlatılabilir.
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+Sürüm yayınlamak için **Releases → Draft a new release** ile `v1.0.0` gibi bir etiket oluşturulur ve indirilen APK
+sürüme eklenir. Sürüm numarası `app/app.json` içindeki `version` alanıdır.
 
-Alternatifler: Actions sekmesinde **Android APK → Run workflow** veya Expo hesabıyla
-`npx eas-cli build -p android --profile preview`.
+Alternatif: Expo hesabıyla `npx eas-cli build -p android --profile preview`.
 
 ## Dokümanlar
 
