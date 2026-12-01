@@ -1,0 +1,312 @@
+import { METRICS, metricSeverity, severityRank, worst } from './metrics';
+import type { MetricKey, Occupancy, Severity, Telemetry, Thresholds } from './types';
+
+/** Kullanıcıya gösterilen tek bir geri bildirim / öneri. */
+export interface Advice {
+  /** Aynı durumun tekrar tekrar bildirilmesini önlemek için sabit anahtar */
+  id: string;
+  severity: Severity;
+  icon: string;
+  title: string;
+  detail: string;
+}
+
+export interface Evaluation {
+  /** 0–100 ortam skoru; veri yoksa null */
+  score: number | null;
+  scoreLabel: string;
+  severity: Severity;
+  headline: string;
+  metric: Partial<Record<MetricKey, Severity>>;
+  advice: Advice[];
+}
+
+export interface EvaluationInput {
+  telemetry?: Telemetry;
+  occupancy?: Occupancy;
+  thresholds: Thresholds;
+  now: number;
+  /** Bu süreden eski veriler "bayat" kabul edilir */
+  staleAfterMs?: number;
+}
+
+const clamp = (v: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, v));
+const lerpScore = (v: number, good: number, bad: number) => clamp(100 - ((v - good) / (bad - good)) * 100);
+const fmt = (v: number, d = 0) => v.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
+
+/** Ağırlıklı ortam (konfor) skoru. Boş sınıfta aydınlık skora katılmaz. */
+export function comfortScore(t: Telemetry, th: Thresholds, people?: number): number {
+  const parts: [number, number][] = [];
+  if (!t.warmup) parts.push([0.35, lerpScore(t.co2, 600, th.co2Critical + 500)]);
+  parts.push([0.2, lerpScore(t.noise, th.noiseWarn - 10, th.noiseCritical + 10)]);
+  const tempOff = t.temp > th.tempMax ? t.temp - th.tempMax : t.temp < th.tempMin ? th.tempMin - t.temp : 0;
+  parts.push([0.2, clamp(100 - tempOff * 15)]);
+  const humOff = t.hum > th.humMax ? t.hum - th.humMax : t.hum < th.humMin ? th.humMin - t.hum : 0;
+  parts.push([0.1, clamp(100 - humOff * 3)]);
+  if (people !== 0) parts.push([0.15, clamp((t.lux / th.luxMin) * 100)]);
+  // Arızalı ya da henüz ölçülmemiş sensörler skora katılmaz.
+  const valid = parts.filter(([, v]) => Number.isFinite(v));
+  if (!valid.length) return Number.NaN;
+  const wSum = valid.reduce((s, [w]) => s + w, 0);
+  return Math.round(valid.reduce((s, [w, v]) => s + w * v, 0) / wSum);
+}
+
+export function scoreLabel(score: number | null): string {
+  if (score === null) return 'Veri yok';
+  if (score >= 85) return 'Çok iyi';
+  if (score >= 70) return 'İyi';
+  if (score >= 50) return 'Orta';
+  if (score >= 30) return 'Kötü';
+  return 'Çok kötü';
+}
+
+export function scoreSeverity(score: number): Severity {
+  if (score >= 70) return 'good';
+  if (score >= 50) return 'warning';
+  if (score >= 30) return 'serious';
+  return 'critical';
+}
+
+/**
+ * Anlık ölçümlerden durum özeti ve öneriler üretir.
+ * Kurallar donanımdan bağımsızdır; aynı fonksiyon simülasyon ve canlı veride çalışır.
+ */
+export function evaluate({ telemetry: t, occupancy: o, thresholds: th, now, staleAfterMs = 30_000 }: EvaluationInput): Evaluation {
+  const advice: Advice[] = [];
+  const metric: Partial<Record<MetricKey, Severity>> = {};
+
+  const people = o && now - o.ts < staleAfterMs * 2 ? o.count : undefined;
+  if (people !== undefined) metric.people = metricSeverity('people', people, th);
+
+  if (!t) {
+    return {
+      score: null,
+      scoreLabel: scoreLabel(null),
+      severity: 'warning',
+      headline: 'Sensör verisi bekleniyor',
+      metric,
+      advice: [
+        {
+          id: 'no-data',
+          severity: 'warning',
+          icon: 'access-point-network',
+          title: 'Henüz ölçüm gelmedi',
+          detail: 'ESP32 bağlandığında değerler burada görünecek. Ayarlar sekmesinden bağlantıyı kontrol edin.',
+        },
+      ],
+    };
+  }
+
+  const stale = now - t.ts > staleAfterMs;
+  if (stale) {
+    advice.push({
+      id: 'stale',
+      severity: 'serious',
+      icon: 'access-point-network',
+      title: 'Sensörlerden veri gelmiyor',
+      detail: `Son ölçüm ${fmt((now - t.ts) / 1000)} sn önce alındı. ESP32'nin gücünü ve Wi-Fi bağlantısını kontrol edin.`,
+    });
+  }
+
+  (['co2', 'noise', 'temp', 'hum', 'lux'] as const).forEach((k) => {
+    if (Number.isFinite(t[k]) && !(k === 'co2' && t.warmup)) metric[k] = metricSeverity(k, t[k], th);
+  });
+  if (t.warmup) {
+    advice.push({
+      id: 'warmup',
+      severity: 'warning',
+      icon: 'timer-sand',
+      title: 'Hava kalitesi sensörü ısınıyor',
+      detail: 'MQ-135 açıldıktan sonra yaklaşık 3 dakika ısınır. Bu sürede CO₂ değeri değerlendirmeye alınmaz.',
+    });
+  }
+  const missing = (['temp', 'hum', 'co2', 'noise', 'lux'] as const).filter((k) => !Number.isFinite(t[k]));
+  if (missing.length) {
+    advice.push({
+      id: 'sensor-missing',
+      severity: 'warning',
+      icon: 'chip',
+      title: 'Bazı sensörlerden değer gelmiyor',
+      detail: `Eksik ölçüm: ${missing.map((k) => METRICS[k].label.toLocaleLowerCase('tr-TR')).join(', ')}. Bağlantı kablolarını kontrol edin.`,
+    });
+  }
+  // Eksik/ısınan ölçümlerle yanlış öneri üretmemek için karşılaştırmalar yalnızca geçerli değerlerde yapılır.
+  const ok = (k: 'co2' | 'noise' | 'temp' | 'hum' | 'lux') => Number.isFinite(t[k]) && !(k === 'co2' && t.warmup);
+
+  const occupied = people === undefined ? true : people > 0;
+
+  // — Hava kalitesi / havalandırma
+  if (!ok('co2')) {
+    // değerlendirme yok
+  } else if (t.co2 >= th.co2Critical) {
+    advice.push({
+      id: 'co2-critical',
+      severity: 'critical',
+      icon: 'weather-windy',
+      title: 'Sınıf havasız, hemen havalandırın',
+      detail: t.window
+        ? `CO₂ ${fmt(t.co2)} ppm. Pencere açık; kapıyı da açarak karşılıklı hava akımı oluşturun.`
+        : `CO₂ ${fmt(t.co2)} ppm. Dikkat ve odaklanma düşer. Pencereleri 5–10 dakika açın.`,
+    });
+  } else if (t.co2 >= th.co2Warn) {
+    advice.push({
+      id: 'co2-warn',
+      severity: 'serious',
+      icon: 'weather-windy',
+      title: 'Hava ağırlaşıyor',
+      detail: t.window
+        ? `CO₂ ${fmt(t.co2)} ppm. Havalandırma sürüyor, değer düşene kadar pencereyi açık tutun.`
+        : `CO₂ ${fmt(t.co2)} ppm. Teneffüste ya da şimdi kısa bir havalandırma yapın.`,
+    });
+  } else if (t.co2 >= th.co2Warn - 200 && occupied) {
+    advice.push({
+      id: 'co2-rising',
+      severity: 'warning',
+      icon: 'weather-windy',
+      title: 'Havalandırma yakında gerekecek',
+      detail: `CO₂ ${fmt(t.co2)} ppm ve yükseliyor. Uyarı eşiği ${fmt(th.co2Warn)} ppm.`,
+    });
+  }
+
+  // Havalandırma tamamlandı, pencere hâlâ açık ve dışarısı soğuk
+  if (ok('co2') && t.window && t.co2 < th.co2Warn - 300 && t.outTemp !== undefined && t.outTemp < 12) {
+    advice.push({
+      id: 'window-close',
+      severity: 'warning',
+      icon: 'window-closed-variant',
+      title: 'Pencereyi kapatabilirsiniz',
+      detail: `Hava tazelendi (${fmt(t.co2)} ppm). Dışarısı ${fmt(t.outTemp, 1)} °C; açık pencere ısı kaybına yol açıyor.`,
+    });
+  }
+
+  // — Gürültü
+  if (!ok('noise')) {
+    // değerlendirme yok
+  } else if (t.noise >= th.noiseCritical) {
+    advice.push({
+      id: 'noise-critical',
+      severity: 'critical',
+      icon: 'volume-high',
+      title: 'Sınıf şu anda çok gürültülü',
+      detail: `Ortalama ${fmt(t.noise)} dB. Bu seviyede konuşmalar anlaşılmaz ve uzun sürede yorgunluk yapar.`,
+    });
+  } else if (t.noise >= th.noiseWarn) {
+    advice.push({
+      id: 'noise-warn',
+      severity: 'serious',
+      icon: 'volume-medium',
+      title: 'Gürültü yükseldi',
+      detail: t.door
+        ? `${fmt(t.noise)} dB. Kapı açık; koridor sesi içeri geliyor olabilir.`
+        : `${fmt(t.noise)} dB. Ders anlatımı için 60 dB altı önerilir.`,
+    });
+  }
+
+  // — Sıcaklık
+  if (!ok('temp')) {
+    // değerlendirme yok
+  } else if (t.temp > th.tempMax) {
+    advice.push({
+      id: 'temp-high',
+      severity: metric.temp === 'critical' ? 'critical' : 'serious',
+      icon: 'thermometer-high',
+      title: 'Sınıf çok sıcak',
+      detail:
+        t.outTemp !== undefined && t.outTemp < t.temp - 3
+          ? `${fmt(t.temp, 1)} °C. Dışarısı ${fmt(t.outTemp, 1)} °C; kısa süreli havalandırma odayı serinletir.`
+          : `${fmt(t.temp, 1)} °C. Kaloriferi kısın ya da güneş alan perdeleri kapatın.`,
+    });
+  } else if (t.temp < th.tempMin) {
+    advice.push({
+      id: 'temp-low',
+      severity: metric.temp === 'critical' ? 'critical' : 'serious',
+      icon: 'thermometer-low',
+      title: 'Sınıf soğuk',
+      detail: t.window
+        ? `${fmt(t.temp, 1)} °C ve pencere açık. Havalandırma bittiyse pencereyi kapatın.`
+        : `${fmt(t.temp, 1)} °C. Konfor için en az ${fmt(th.tempMin)} °C önerilir.`,
+    });
+  }
+
+  // — Nem
+  if (!ok('hum')) {
+    // değerlendirme yok
+  } else if (t.hum < th.humMin) {
+    advice.push({
+      id: 'hum-low',
+      severity: 'warning',
+      icon: 'water-off',
+      title: 'Hava kuru',
+      detail: `Bağıl nem %${fmt(t.hum)}. Göz ve boğaz kuruluğu yapabilir.`,
+    });
+  } else if (t.hum > th.humMax) {
+    advice.push({
+      id: 'hum-high',
+      severity: 'warning',
+      icon: 'water',
+      title: 'Nem yüksek',
+      detail: `Bağıl nem %${fmt(t.hum)}. Havalandırma nemi düşürür.`,
+    });
+  }
+
+  // — Aydınlık / enerji
+  if (ok('lux') && occupied && t.lux < th.luxMin) {
+    advice.push({
+      id: 'lux-low',
+      severity: metric.lux === 'serious' ? 'serious' : 'warning',
+      icon: 'lightbulb-on-outline',
+      title: 'Işık yetersiz',
+      detail: `${fmt(t.lux)} lx ölçüldü. Okuma ve yazma için en az ${fmt(th.luxMin)} lx gerekir; ışıkları açın.`,
+    });
+  }
+  if (ok('lux') && people === 0 && t.lux >= th.luxMin) {
+    advice.push({
+      id: 'empty-lights',
+      severity: 'warning',
+      icon: 'lightbulb-off-outline',
+      title: 'Sınıf boş, ışıklar açık olabilir',
+      detail: 'Kimse yok ama ortam aydınlık. Gereksizse ışıkları kapatarak enerji tasarrufu yapın.',
+    });
+  }
+  if (people === 0 && t.window && t.outTemp !== undefined && t.outTemp < 12 && (!ok('co2') || t.co2 < th.co2Warn)) {
+    advice.push({
+      id: 'empty-window',
+      severity: 'warning',
+      icon: 'window-open-variant',
+      title: 'Boş sınıfta pencere açık',
+      detail: 'Çıkarken pencereyi kapatmayı unutmayın.',
+    });
+  }
+
+  // — Kapasite
+  if (people !== undefined && people > th.capacity) {
+    advice.push({
+      id: 'capacity',
+      severity: metric.people ?? 'serious',
+      icon: 'account-group',
+      title: 'Kapasite aşıldı',
+      detail: `${people} kişi var, sınıf kapasitesi ${th.capacity}. Hava kalitesi daha hızlı bozulacak.`,
+    });
+  }
+
+  advice.sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
+
+  const overall = advice.reduce<Severity>((s, a) => worst(s, a.severity), 'good');
+  // Kritik bir sorun varken ortalama skor "iyi" görünmesin: en kötü duruma göre üst sınır uygulanır.
+  const raw = comfortScore(t, th, people);
+  const cap = overall === 'critical' ? 45 : overall === 'serious' ? 65 : 100;
+  const score = Number.isFinite(raw) ? Math.min(raw, cap) : null;
+  const headline = advice[0]?.title ?? 'Ortam ders için uygun';
+
+  if (advice.length === 0) {
+    advice.push({
+      id: 'all-good',
+      severity: 'good',
+      icon: 'check-circle-outline',
+      title: 'Her şey yolunda',
+      detail: 'Hava kalitesi, sıcaklık, gürültü ve aydınlık önerilen aralıkta.',
+    });
+  }
+
+  return { score, scoreLabel: scoreLabel(score), severity: overall, headline, metric, advice };
+}
