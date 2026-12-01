@@ -1,0 +1,68 @@
+# Sunum senaryosu (7–8 dakika)
+
+## Hazırlık (sunumdan önce)
+
+- [ ] Telefon şarjlı, ekran parlaklığı yüksek, **Rahatsız etme** kapalı (bildirimler görünsün)
+- [ ] Telefon ekranı projeksiyona yansıtılıyor (Android: Ekran yansıtma / scrcpy ile bilgisayara)
+- [ ] Broker, ESP32 ve kişi sayım servisi çalışıyor; uygulama **Canlı** modda, Akış ekranında iki düğüm yeşil
+- [ ] Yedek: canlı sistem çalışmazsa **Ayarlar → Simülasyon**'a geçmek 2 saniye sürer
+- [ ] Pencere ve kapı sensörleri elle açılıp kapatılabilecek konumda
+
+## Akış
+
+### 1. Problem (45 sn)
+
+"Sınıflarda CO₂ birkaç ders içinde 1500 ppm'i geçiyor; bu seviyede dikkat ve öğrenme performansı belirgin
+şekilde düşüyor. Gürültü ve yetersiz ışık da benzer etki yapıyor. Ama bunları kimse görmüyor ve fark
+edildiğinde geç kalınmış oluyor."
+
+### 2. Çözüm ve mimari (1 dk)
+
+[MIMARI.md](MIMARI.md) şemasını gösterin: sensörler → ESP32 → MQTT → uygulama; kamera → kişi sayımı → MQTT.
+Vurgulanacaklar:
+
+- Bileşenler yalnızca bir veri sözleşmesiyle haberleşir.
+- Kamera görüntüsü kaydedilmez, yalnızca kişi sayısı iletilir (gizlilik).
+- Uygulama sadece veri göstermez; ne yapılması gerektiğini söyler.
+
+### 3. Canlı demo — Panel (2 dk)
+
+1. **Panel**: Sınıf krokisi. Oturan kişiler kamera sayımından geliyor. Ortam skoru ve öneriler.
+2. **Pencereyi açın** (MC-38'deki mıknatısı ayırın): krokide pencere açılır, öneri değişir.
+3. **Kapıyı açın**: aynı şekilde.
+4. Kameranın önünden **bir kişi çıksın**: kişi sayısı ve dolu sıra sayısı azalır.
+5. **Ellerinizi çırpın / konuşun**: gürültü yükselir, ölçüm satırında durum değişir.
+6. **MQ-135'e nefes verin** ya da çakmak gazı (yakmadan): CO₂ yükselir → "Sınıf havasız, hemen
+   havalandırın" önerisi ve telefon bildirimi. Fan otomatik hızlanır (krokide fan hızlanarak döner).
+7. **Havalandırma → Elle → %100**: fan fiziksel olarak tam devre çıkar; devir göstergesi artar.
+
+### 4. Akış sekmesi (1 dk)
+
+"Arka planda ne oluyor?" sorusunun cevabı:
+
+- Veri akış şemasında her mesaj bir nokta olarak sensörden uygulamaya akar; fan komutu ters yönde gider.
+- Mesaj günlüğünde gerçek MQTT mesajlarına dokunup içeriğini gösterin.
+- Saniyedeki mesaj sayısı, toplam veri, bağlantı süresi.
+
+### 5. Grafikler ve uyarılar (1 dk)
+
+- 5 dk / 30 dk / 24 sa görünümleri, eşik çizgileri; grafiğe dokunup kaydırarak değer okuma.
+- Uyarılar sekmesinde geçmiş: aynı uyarı 10 dakikada bir tekrarlanır, anlık sıçramalar uyarı üretmez.
+
+### 6. Kapanış (45 sn)
+
+- Ayarlar: eşikler kurum ihtiyacına göre değiştirilebilir; birden fazla sınıf için sınıf kimliği.
+- Geliştirme olanakları: NDIR CO₂ sensörü, birden çok sınıfın tek ekranda izlenmesi, ders programıyla
+  ilişkilendirme, havalandırma sistemine röle ile bağlanma.
+
+## Muhtemel sorular
+
+| Soru | Cevap |
+| --- | --- |
+| MQ-135 gerçekten CO₂ mü ölçüyor? | Hayır; gazlara duyarlı bir dirençtir ve CO₂ eşdeğeri **tahmin** eder. Kalibrasyonla eğilimi doğru gösterir. Mutlak doğruluk için NDIR sensör (SCD40) önerilir. |
+| Neden MQTT? | Sürekli akan küçük mesajlar için hafif, düşük gecikmeli, IoT standardı; cihaz kopmasını LWT ile bildirir. |
+| Kamera görüntüsü nereye gidiyor? | Hiçbir yere; bilgisayarda anlık işlenir, yalnızca sayı yayımlanır. |
+| Neden ESP32'de kişi sayımı yapılmadı? | Gerçek zamanlı nesne tespiti için yeterli işlem gücü ve bellek yok. |
+| İnternet giderse? | Yerel broker ile tüm sistem internetsiz çalışır. |
+| Uygulama kapalıyken uyarı gelir mi? | Uygulama açık veya arka plandayken gelir. Tamamen kapalıyken bildirim için sunucu tarafı (push) gerekir; ileride eklenebilir. |
+| Eşikler neye göre? | ASHRAE 62.1/55 (hava, konfor), WHO (gürültü), EN 12464-1 (aydınlatma). |
