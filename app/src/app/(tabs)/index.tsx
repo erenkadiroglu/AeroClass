@@ -1,11 +1,14 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AdviceList } from '@/components/AdviceList';
 import { ConnectionBadge } from '@/components/ConnectionBadge';
 import { FanControl } from '@/components/FanControl';
+import { HomeCamera } from '@/components/HomeCamera';
 import { Icon } from '@/components/Icon';
 import { MetricRow } from '@/components/MetricRow';
+import { Pager } from '@/components/Pager';
 import { RoomPlan } from '@/components/RoomPlan';
 import { Screen } from '@/components/Screen';
 import { Section } from '@/components/Section';
@@ -90,6 +93,8 @@ export default function Dashboard() {
   const history = useLive((s) => s.history);
   const nodes = useLive((s) => s.nodes);
   const connection = useLive((s) => s.connection);
+  // Üstteki alan: 0 = sınıf krokisi, 1 = canlı kamera (yana kaydırarak ya da sekmeyle)
+  const [page, setPage] = useState(0);
 
   const values: Record<string, number | undefined> = {
     co2: t?.co2,
@@ -105,16 +110,30 @@ export default function Dashboard() {
 
   return (
     <Screen title={roomName} subtitle={t ? `Son ölçüm ${ago(t.ts, now)}` : 'Ölçüm bekleniyor'} right={<ConnectionBadge />}>
-      <RoomPlan
-        people={occ.people}
-        peopleNote={peopleNote}
-        window={t?.window}
-        door={t?.door}
-        fanDuty={t?.fan.duty}
-        air={ev?.metric.co2}
-        pulseKey={t?.ts}
-        sensorOnline={!!nodes.esp32?.online}
-        cameraOnline={occ.state === 'live'}
+      <Pager
+        page={page}
+        onPageChange={setPage}
+        pages={[
+          {
+            key: 'room',
+            label: 'Sınıf',
+            icon: 'floor-plan',
+            render: () => (
+              <RoomPlan
+                people={occ.people}
+                peopleNote={peopleNote}
+                window={t?.window}
+                door={t?.door}
+                fanDuty={t?.fan.duty}
+                air={ev?.metric.co2}
+                pulseKey={t?.ts}
+                sensorOnline={!!nodes.esp32?.online}
+                cameraOnline={occ.state === 'live'}
+              />
+            ),
+          },
+          { key: 'camera', label: 'Kamera', icon: 'cctv', render: (active) => <HomeCamera visible={active} /> },
+        ]}
       />
 
       <View style={styles.chips}>

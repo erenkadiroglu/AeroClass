@@ -10,7 +10,7 @@ import { Icon } from './Icon';
 import { Txt } from './Txt';
 
 /** Web sürümü: tarayıcı MJPEG akışını doğrudan <img> ile gösterir (WebView gerekmez). */
-export function CameraPreview({ viewUrl, host }: CameraPreviewProps) {
+export function CameraPreview({ viewUrl, host, passTouches }: CameraPreviewProps) {
   const c = useTheme();
   const [error, setError] = useState<string>();
   const streamUrl = viewUrl.replace('/view?', '/stream.mjpg?');
@@ -28,7 +28,8 @@ export function CameraPreview({ viewUrl, host }: CameraPreviewProps) {
         createElement('img', {
           src: streamUrl,
           alt: 'Sınıfın canlı kamera görüntüsü',
-          style: { width: '100%', height: '100%', objectFit: 'contain', display: 'block' },
+          draggable: false,
+          style: { width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: passTouches ? 'none' : 'auto' },
           onError: () => setError(previewErrorText(host)),
         })
       )}

@@ -13,13 +13,15 @@ export interface CameraPreviewProps {
   /** Servisin `/view?token=…` sayfası (yalnızca yerel ağ) */
   viewUrl: string;
   host: string;
+  /** Görüntü dokunuşları almaz; üstteki kaydırılabilir sayfa görüntünün üstünden de kaydırılabilsin diye */
+  passTouches?: boolean;
 }
 
 /**
  * Sayım servisinin yerel ağdaki canlı görüntüsü (MJPEG, kişi kutularıyla). Görüntü buluta gitmez.
  * Ekran kapanınca bağlantı da kapanır; servis kimse izlemiyorken görüntü üretmez.
  */
-export function CameraPreview({ viewUrl, host }: CameraPreviewProps) {
+export function CameraPreview({ viewUrl, host, passTouches }: CameraPreviewProps) {
   const c = useTheme();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -53,26 +55,28 @@ export function CameraPreview({ viewUrl, host }: CameraPreviewProps) {
         </View>
       ) : (
         <>
-          <WebView
-            key={attempt}
-            source={{ uri: viewUrl }}
-            style={styles.web}
-            containerStyle={{ backgroundColor: '#000' }}
-            originWhitelist={['http://*', 'https://*']}
-            // Sayfa dışına (başka bir siteye) gidilmez; yalnızca servisin kendi adresi açılır.
-            onShouldStartLoadWithRequest={(r) => r.url.startsWith(origin)}
-            setSupportMultipleWindows={false}
-            scrollEnabled={false}
-            bounces={false}
-            overScrollMode="never"
-            cacheEnabled={false}
-            incognito
-            mixedContentMode="never"
-            onLoadEnd={() => setLoading(false)}
-            onError={() => setError(previewErrorText(host))}
-            onHttpError={(e) => setError(previewErrorText(host, e.nativeEvent.statusCode))}
-            accessibilityLabel="Sınıfın canlı kamera görüntüsü"
-          />
+          <View style={styles.web} pointerEvents={passTouches ? 'none' : 'auto'}>
+            <WebView
+              key={attempt}
+              source={{ uri: viewUrl }}
+              style={styles.web}
+              containerStyle={{ backgroundColor: '#000' }}
+              originWhitelist={['http://*', 'https://*']}
+              // Sayfa dışına (başka bir siteye) gidilmez; yalnızca servisin kendi adresi açılır.
+              onShouldStartLoadWithRequest={(r) => r.url.startsWith(origin)}
+              setSupportMultipleWindows={false}
+              scrollEnabled={false}
+              bounces={false}
+              overScrollMode="never"
+              cacheEnabled={false}
+              incognito
+              mixedContentMode="never"
+              onLoadEnd={() => setLoading(false)}
+              onError={() => setError(previewErrorText(host))}
+              onHttpError={(e) => setError(previewErrorText(host, e.nativeEvent.statusCode))}
+              accessibilityLabel="Sınıfın canlı kamera görüntüsü"
+            />
+          </View>
           {loading ? (
             <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
               <ActivityIndicator color="#fff" />

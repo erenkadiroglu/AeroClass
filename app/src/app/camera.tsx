@@ -10,6 +10,7 @@ import { OCCUPANCY_STATE_TEXT, occupancyAgeMs, occupancyFreshness } from '@/doma
 import { previewAvailability } from '@/domain/preview';
 import { topics } from '@/domain/schema';
 import type { Severity } from '@/domain/types';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { sendVisionCommand } from '@/services/runtime';
@@ -79,6 +80,7 @@ export default function CameraScreen() {
   const [error, setError] = useState<string>();
   // Canlı görüntü yalnızca kullanıcı açınca bağlanır (pil, işlemci ve gizlilik için); ekrandan çıkınca kapanır.
   const [previewOpen, setPreviewOpen] = useState(false);
+  const appActive = useAppActive();
   const servicePaused = !!vision?.paused;
 
   useEffect(() => {
@@ -202,7 +204,7 @@ export default function CameraScreen() {
           </View>
         ) : previewOpen ? (
           <View style={{ gap: space.md }}>
-            <CameraPreview viewUrl={preview.viewUrl} host={preview.host} />
+            {appActive ? <CameraPreview viewUrl={preview.viewUrl} host={preview.host} /> : null}
             <View style={styles.previewBar}>
               <Txt variant="micro" tone="faint" style={{ flex: 1 }}>
                 Yerel ağdan doğrudan · {preview.host} · kaydedilmez

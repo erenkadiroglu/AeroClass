@@ -12,6 +12,9 @@ Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar
   yalnızca adres ve her başlangıçta değişen anahtar yazılır (`status/vision` → `preview`, isteğe bağlı alan; sözleşme
   v1 ile uyumlu). Anahtarsız istek reddedilir, en fazla 3 izleyici, görüntü yalnızca biri izlerken üretilir, sayım
   duraklatılınca durur. İsteğe bağlı baş bölgesi bulanıklaştırma (`PREVIEW_BLUR_FACES`).
+- **Panelde kroki ↔ kamera**: sınıf krokisi sola kaydırılınca (ya da altındaki "Kamera" sekmesine dokununca) canlı
+  görüntüye geçilir. Görüntü yalnızca o sayfa ekrandayken açılır; geri kaydırınca, başka sekmeye geçince ya da
+  uygulama arka plana alınınca bağlantı kapanır.
 - **"Canlı" göstergesi**: panelde ve kişi sayımı ekranında sayının ne kadar yeni olduğu ("canlı" / "12 sn önce").
 - Windows'ta servisin bilgisayar açılınca kendiliğinden başlaması: `vision/scripts/otomatik-baslat-ac.bat`
   (geri almak için `otomatik-baslat-kapat.bat`).
