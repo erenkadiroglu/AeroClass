@@ -41,11 +41,12 @@ const CHAINS: Record<'telemetry' | 'occupancy' | 'command', Pt[]> = {
     [160, 234],
     [160, 270],
   ],
+  // Uygulamadan görüntü işleme servisine giden komut (sayımı duraklat/sürdür)
   command: [
     [190, 270],
     [190, 234],
-    [110, 184],
-    [55, 146],
+    [230, 184],
+    [285, 146],
   ],
 };
 
@@ -162,7 +163,7 @@ export function FlowDiagram() {
             {edge(CHAINS.occupancy.slice(2, 4))}
             {edge(CHAINS.command.slice(0, 2), true, c.accent)}
             {edge(CHAINS.command.slice(2, 4), true, c.accent)}
-            {box('sensors', 'Sensörler', '7 sensör: hava, ses, ışık, kapı', undefined)}
+            {box('sensors', 'Sensörler', '6 ölçüm: hava, ses, ışık, pencere', undefined)}
             {box(
               'camera',
               'Tapo C200 kamera',

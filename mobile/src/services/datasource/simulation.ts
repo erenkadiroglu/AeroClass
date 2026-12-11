@@ -1,5 +1,5 @@
-import { encodeFanCommand, encodeVisionCommand, topics } from '@/domain/schema';
-import type { CameraState, FanCommand, VisionCommand } from '@/domain/types';
+import { encodeVisionCommand, topics } from '@/domain/schema';
+import type { CameraState, VisionCommand } from '@/domain/types';
 import { SimulationEngine, type Scenario } from '@/services/simulation/engine';
 
 import type { Backfill, DataSource, DataSourceHandlers, RawMessage } from './types';
@@ -104,13 +104,6 @@ export class SimulationDataSource implements DataSource {
       this.emit?.(this.t.statusOf('vision'), this.visionStatus());
     }, 400);
     return true;
-  }
-
-  sendFanCommand(cmd: FanCommand) {
-    const payload = encodeFanCommand(cmd);
-    this.handlers?.onMessage({ topic: this.t.fanCommand, payload, receivedAt: Date.now(), direction: 'out' });
-    // Komutun cihaza ulaşma gecikmesini taklit et.
-    setTimeout(() => this.engine.applyFanCommand(cmd), 250);
   }
 
   setScenario(s: Scenario) {

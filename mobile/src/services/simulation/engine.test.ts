@@ -31,11 +31,9 @@ describe('simülasyon motoru', () => {
     assert.ok(e.state.co2 < before - 200);
   });
 
-  it('elle fan komutunu uygular', () => {
-    const e = new SimulationEngine({ seed: 4 });
-    e.applyFanCommand({ mode: 'manual', duty: 60 });
-    e.step(2);
-    assert.equal(e.telemetryPayload().fan.duty, 60);
+  it('yalnızca sınıftaki sensörlerin verisini üretir (kapı ve fan yok)', () => {
+    const p = new SimulationEngine({ seed: 4 }).telemetryPayload();
+    assert.deepEqual(Object.keys(p).sort(), ['co2', 'device', 'hum', 'lux', 'noise', 'noisePeak', 'rssi', 'temp', 'ts', 'uptime', 'v', 'window']);
   });
 });
 

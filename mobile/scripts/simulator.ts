@@ -6,12 +6,14 @@
  *   npm run simulate -- --url mqtt://localhost:1883    # yerel Mosquitto
  *   npm run simulate -- --room sinif-101 --scenario stuffy
  *
+ * Uygulamadan "sayımı duraklat" komutu (cmd/vision) gelirse gerçek servis gibi sayı göndermeyi keser.
+ *
  * Seçenekler: --url, --prefix, --room, --scenario (auto|lesson|break|stuffy|noisy|ventilate|empty),
  *             --speed (zaman ölçeği, varsayılan 20), --username, --password
  */
 import mqtt from 'mqtt';
 
-import { fanCommandSchema, topics } from '../src/domain/schema';
+import { topics } from '../src/domain/schema';
 import { SCENARIOS, SimulationEngine, type Scenario } from '../src/services/simulation/engine';
 
 function arg(name: string, fallback: string): string {
@@ -44,12 +46,14 @@ const client = mqtt.connect(url, {
 });
 
 let timers: ReturnType<typeof setInterval>[] = [];
+let paused = false;
+const visionStatus = () => JSON.stringify({ online: true, fw: 'yolo11s-sim', camera: 'ok', paused, roi: true });
 
 client.on('connect', () => {
   console.log(`Bağlandı: ${url}\nBaşlık kökü: ${t.base}\nSenaryo: ${scenario}\n`);
   client.publish(t.statusOf('esp32'), JSON.stringify({ online: true, ip: '127.0.0.1', fw: '1.0.0-sim' }), { retain: true, qos: 1 });
-  client.publish(t.statusOf('vision'), JSON.stringify({ online: true, fw: 'yolo11n-sim', camera: 'ok' }), { retain: true, qos: 1 });
-  client.subscribe(t.fanCommand, { qos: 1 });
+  client.publish(t.statusOf('vision'), visionStatus(), { retain: true, qos: 1 });
+  client.subscribe(t.visionCommand, { qos: 1 });
 
   timers.forEach(clearInterval);
   let last = Date.now();
@@ -61,21 +65,22 @@ client.on('connect', () => {
       const p = engine.telemetryPayload(now);
       client.publish(t.telemetry, JSON.stringify(p));
       process.stdout.write(
-        `\r CO₂ ${String(p.co2).padStart(4)} ppm | ${p.temp.toFixed(1)} °C | %${p.hum} | ${p.noise.toFixed(0)} dB | ${String(p.lux).padStart(4)} lx | kişi ${String(engine.state.people).padStart(2)} | pencere ${p.window ? 'açık ' : 'kapalı'} | fan %${String(p.fan.duty).padStart(3)} `,
+        `\r CO₂ ${String(p.co2).padStart(4)} ppm | ${p.temp.toFixed(1)} °C | %${p.hum} | ${p.noise.toFixed(0)} dB | ${String(p.lux).padStart(4)} lx | kişi ${String(engine.state.people).padStart(2)} | pencere ${p.window ? 'açık ' : 'kapalı'}${paused ? ' | sayım duraklatıldı' : ''} `,
       );
     }, 2000),
-    setInterval(() => client.publish(t.occupancy, JSON.stringify(engine.occupancyPayload())), 3000),
+    setInterval(() => !paused && client.publish(t.occupancy, JSON.stringify(engine.occupancyPayload())), 3000),
   ];
 });
 
 client.on('message', (topic, payload) => {
-  if (topic !== t.fanCommand) return;
+  if (topic !== t.visionCommand) return;
   try {
-    const cmd = fanCommandSchema.parse(JSON.parse(payload.toString()));
-    engine.applyFanCommand(cmd);
-    console.log(`\nFan komutu alındı: ${cmd.mode === 'auto' ? 'otomatik' : `elle %${cmd.duty}`}`);
+    const cmd = JSON.parse(payload.toString()) as { paused?: unknown };
+    paused = cmd.paused === true;
+    client.publish(t.statusOf('vision'), visionStatus(), { retain: true, qos: 1 });
+    console.log(`\nSayım ${paused ? 'duraklatıldı' : 'sürdürülüyor'} (uygulamadan komut)`);
   } catch {
-    console.log(`\nGeçersiz fan komutu yok sayıldı: ${payload.toString()}`);
+    console.log(`\nGeçersiz sayım komutu yok sayıldı: ${payload.toString()}`);
   }
 });
 

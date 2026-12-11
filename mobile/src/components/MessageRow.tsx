@@ -20,7 +20,7 @@ const CHANNEL_ICON: Record<Channel, string> = {
   telemetry: 'chip',
   occupancy: 'cctv',
   status: 'lan-connect',
-  command: 'fan',
+  command: 'console-line',
 };
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });

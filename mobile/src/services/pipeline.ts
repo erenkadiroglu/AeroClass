@@ -1,7 +1,7 @@
 import { evaluate } from '@/domain/evaluate';
 import { severityRank } from '@/domain/metrics';
 import { parseOccupancy, parseStatus, parseTelemetry } from '@/domain/schema';
-import type { Channel, FanCommand, MetricKey, NodeId, SourceMode, Thresholds, VisionCommand } from '@/domain/types';
+import type { Channel, MetricKey, NodeId, SourceMode, Thresholds, VisionCommand } from '@/domain/types';
 import type { Scenario } from '@/services/simulation/engine';
 import { useLive, type Point } from '@/store/live';
 
@@ -62,7 +62,6 @@ export interface Pipeline {
   /** Cihaz zaman aşımı denetimi; çalışırken 5 sn'de bir kendiliğinden çağrılır. */
   checkNodes: () => void;
   refreshEvaluation: () => void;
-  sendFanCommand: (cmd: FanCommand) => void;
   /** Kişi sayımını duraklatır / sürdürür. Broker bağlantısı yoksa false döner. */
   sendVisionCommand: (cmd: VisionCommand) => boolean;
   setScenario: (s: Scenario) => void;
@@ -251,7 +250,6 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
     ingest,
     checkNodes,
     refreshEvaluation: reevaluate,
-    sendFanCommand: (cmd) => source?.sendFanCommand(cmd),
     sendVisionCommand: (cmd) => source?.sendVisionCommand(cmd) ?? false,
     setScenario: (s) => {
       if (source instanceof SimulationDataSource) source.setScenario(s);

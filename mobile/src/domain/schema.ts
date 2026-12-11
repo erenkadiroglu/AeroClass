@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { CameraState, FanCommand, NodeStatus, Occupancy, Telemetry, VisionCommand } from './types';
+import type { CameraState, NodeStatus, Occupancy, Telemetry, VisionCommand } from './types';
 
 /**
  * MQTT veri sözleşmesi (v1). Donanım tarafındaki yazılımlar bu biçime uymalıdır.
@@ -16,7 +16,6 @@ export const topics = (prefix: string, roomId: string) => {
     occupancy: `${base}/occupancy`,
     status: `${base}/status/+`,
     statusOf: (node: string) => `${base}/status/${node}`,
-    fanCommand: `${base}/cmd/fan`,
     visionCommand: `${base}/cmd/vision`,
   };
 };
@@ -35,17 +34,9 @@ export const telemetrySchema = z.object({
   noise: num.min(0).max(140).nullish(),
   noisePeak: num.min(0).max(140).nullish(),
   lux: num.min(0).max(100000).nullish(),
-  outTemp: num.min(-55).max(125).nullable().optional(),
-  ductTemp: num.min(-55).max(125).nullable().optional(),
-  window: z.boolean(),
-  door: z.boolean(),
-  fan: z
-    .object({
-      mode: z.enum(['auto', 'manual']),
-      duty: num.min(0).max(100),
-      rpm: num.min(0).max(10000).optional(),
-    })
-    .optional(),
+  // Pencere kontağı (MC-38). Kapı ve fan alanları sözleşmeden çıkarıldı; eski bir yazılım gönderse de
+  // paket reddedilmez, yalnızca yok sayılır.
+  window: z.boolean().nullish(),
   rssi: num.optional(),
   uptime: num.optional(),
 });
@@ -82,11 +73,6 @@ export const statusSchema = z.object({
     })
     .optional()
     .catch(undefined),
-});
-
-export const fanCommandSchema = z.object({
-  mode: z.enum(['auto', 'manual']),
-  duty: z.number().int().min(0).max(100),
 });
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -128,11 +114,7 @@ export function parseTelemetry(raw: string, receivedAt = Date.now(), prev?: Tele
     noise: pick(d.noise, prev?.noise),
     noisePeak: d.noisePeak ?? undefined,
     lux: pick(d.lux, prev?.lux),
-    outTemp: d.outTemp ?? undefined,
-    ductTemp: d.ductTemp ?? undefined,
-    window: d.window,
-    door: d.door,
-    fan: { mode: d.fan?.mode ?? 'auto', duty: d.fan?.duty ?? 0, rpm: d.fan?.rpm ?? 0 },
+    window: d.window ?? prev?.window,
     rssi: d.rssi,
     uptime: d.uptime,
   };
@@ -158,7 +140,3 @@ export function encodeVisionCommand(cmd: VisionCommand): string {
   return JSON.stringify({ v: CONTRACT_VERSION, paused: cmd.paused === true });
 }
 
-export function encodeFanCommand(cmd: FanCommand): string {
-  const c = fanCommandSchema.parse({ mode: cmd.mode, duty: Math.round(cmd.duty) });
-  return JSON.stringify({ v: CONTRACT_VERSION, ...c });
-}

@@ -25,7 +25,6 @@ const pipeline = createPipeline({
 /** Ayarlardaki kaynağa göre veri akışını (yeniden) başlatır. */
 export const startRuntime = pipeline.start;
 export const stopRuntime = pipeline.stop;
-export const sendFanCommand = pipeline.sendFanCommand;
 /** Kişi sayımını duraklatır / sürdürür. Broker bağlantısı yoksa false döner. */
 export const sendVisionCommand = pipeline.sendVisionCommand;
 export const setScenario = pipeline.setScenario;

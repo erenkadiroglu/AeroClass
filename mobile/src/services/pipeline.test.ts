@@ -31,7 +31,7 @@ const msg = (topic: string, body: unknown, at = clock): RawMessage => ({
   receivedAt: at,
   direction: 'in',
 });
-const telemetry = (over: Record<string, unknown> = {}) => ({ temp: 22, hum: 45, co2: 650, noise: 45, lux: 400, window: false, door: false, ...over });
+const telemetry = (over: Record<string, unknown> = {}) => ({ temp: 22, hum: 45, co2: 650, noise: 45, lux: 400, window: false, ...over });
 const adviceIds = () => (useLive.getState().evaluation?.advice ?? []).map((a) => a.id);
 
 describe('ortak veri hattı', () => {

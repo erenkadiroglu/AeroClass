@@ -1,8 +1,8 @@
 import mqtt, { type MqttClient } from 'mqtt';
 
 import { explainMqttError } from '@/domain/broker';
-import { encodeFanCommand, encodeVisionCommand, topics } from '@/domain/schema';
-import type { FanCommand, VisionCommand } from '@/domain/types';
+import { encodeVisionCommand, topics } from '@/domain/schema';
+import type { VisionCommand } from '@/domain/types';
 
 import type { DataSource, DataSourceHandlers, MqttConfig } from './types';
 
@@ -67,16 +67,6 @@ export class MqttDataSource implements DataSource {
     }
     this.handlers?.onConnection('idle');
     this.handlers = undefined;
-  }
-
-  sendFanCommand(cmd: FanCommand) {
-    const payload = encodeFanCommand(cmd);
-    if (!this.client?.connected) {
-      this.handlers?.onConnection('error', 'Komut gönderilemedi: broker bağlantısı yok');
-      return;
-    }
-    this.client.publish(this.t.fanCommand, payload, { qos: 1 });
-    this.handlers?.onMessage({ topic: this.t.fanCommand, payload, receivedAt: Date.now(), direction: 'out' });
   }
 
   sendVisionCommand(cmd: VisionCommand): boolean {

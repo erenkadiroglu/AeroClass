@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AdviceList } from '@/components/AdviceList';
 import { ConnectionBadge } from '@/components/ConnectionBadge';
-import { FanControl } from '@/components/FanControl';
 import { HomeCamera } from '@/components/HomeCamera';
 import { Icon } from '@/components/Icon';
 import { MetricRow } from '@/components/MetricRow';
@@ -123,8 +122,6 @@ export default function Dashboard() {
                 people={occ.people}
                 peopleNote={peopleNote}
                 window={t?.window}
-                door={t?.door}
-                fanDuty={t?.fan.duty}
                 air={ev?.metric.co2}
                 pulseKey={t?.ts}
                 sensorOnline={!!nodes.esp32?.online}
@@ -147,9 +144,18 @@ export default function Dashboard() {
           active={(occ.people ?? 0) > 0}
           onPress={() => router.push('/camera')}
         />
-        <StateChip icon={t?.window ? 'window-open-variant' : 'window-closed-variant'} label="Pencere" value={t ? (t.window ? 'Açık' : 'Kapalı') : '—'} active={t?.window} />
-        <StateChip icon={t?.door ? 'door-open' : 'door-closed'} label="Kapı" value={t ? (t.door ? 'Açık' : 'Kapalı') : '—'} active={t?.door} />
-        <StateChip icon="fan" label="Fan" value={t ? `%${num(t.fan.duty)}` : '—'} active={!!t && t.fan.duty > 0} />
+        <StateChip
+          icon={t?.window ? 'window-open-variant' : 'window-closed-variant'}
+          label="Pencere"
+          value={t?.window === undefined ? '—' : t.window ? 'Açık' : 'Kapalı'}
+          active={t?.window}
+        />
+        <StateChip
+          icon="weather-sunny"
+          label="Işık"
+          value={t?.lux !== undefined ? `${num(t.lux)} lx` : '—'}
+          active={t?.lux !== undefined && ev?.metric.lux === 'good'}
+        />
       </View>
 
       <View style={[styles.score, { borderColor: c.line }]}>
@@ -207,14 +213,8 @@ export default function Dashboard() {
         </View>
       </Section>
 
-      <Section title="Havalandırma">
-        <FanControl fan={t?.fan} disabled={!t || connection !== 'online'} />
-      </Section>
-
       <Section title="Diğer ölçümler">
         <View style={styles.facts}>
-          <Fact label="Dış ortam sıcaklığı" value={t?.outTemp !== undefined ? `${num(t.outTemp, 1)} °C` : '—'} />
-          <Fact label="Menfez sıcaklığı" value={t?.ductTemp !== undefined ? `${num(t.ductTemp, 1)} °C` : '—'} />
           <Fact label="Tepe ses seviyesi" value={t?.noisePeak !== undefined ? `${num(t.noisePeak)} dB` : '—'} />
           <Fact
             label="Kamera tespit güveni"

@@ -2,7 +2,7 @@
  * Donanım hazır olmadan uygulamayı ve sunumu çalıştırabilmek için sınıf ortamı simülatörü.
  *
  * Basit ama fiziksel olarak tutarlı bir model kullanır:
- *  - CO₂: kişi başına üretim + hava değişim oranına (pencere, kapı, fan) bağlı seyrelme
+ *  - CO₂: kişi başına üretim + hava değişim oranına (pencere) bağlı seyrelme
  *  - Sıcaklık/nem: kalorifer hedefi, kişi sayısı ve açık pencereden ısı kaybı
  *  - Gürültü: ders / teneffüs / boş evrelerine göre rastgele yürüyüş
  *  - Aydınlık: günün saatine bağlı gün ışığı + aydınlatma
@@ -19,10 +19,10 @@ export type Scenario = 'auto' | 'lesson' | 'break' | 'stuffy' | 'noisy' | 'venti
 export const SCENARIOS: { key: Scenario; label: string; description: string }[] = [
   { key: 'auto', label: 'Doğal akış', description: 'Ders, teneffüs ve boş sınıf evreleri sırayla döner.' },
   { key: 'lesson', label: 'Ders', description: 'Kalabalık ve sessiz sınıf; CO₂ yavaşça artar.' },
-  { key: 'break', label: 'Teneffüs', description: 'Kapı açık, koridor ve sınıf gürültülü.' },
+  { key: 'break', label: 'Teneffüs', description: 'Sınıf yarı boş ve gürültülü.' },
   { key: 'stuffy', label: 'Havasız sınıf', description: 'Kapalı pencere ve kapasite üstü kişi; CO₂ kritik.' },
   { key: 'noisy', label: 'Gürültülü sınıf', description: 'Ses seviyesi kritik eşiğin üstünde.' },
-  { key: 'ventilate', label: 'Havalandırma', description: 'Pencere açık, fan tam devirde; CO₂ hızla düşer.' },
+  { key: 'ventilate', label: 'Havalandırma', description: 'Pencereler açık; CO₂ hızla düşer, sınıf serinler.' },
   { key: 'empty', label: 'Boş sınıf', description: 'Kimse yok, ışıklar açık unutulmuş.' },
   { key: 'camera-lost', label: 'Kamera koptu', description: 'Kameradan görüntü gelmiyor; kişi sayısı "bilinmiyor" olarak gösterilir.' },
   { key: 'dark', label: 'Karanlık sınıf', description: 'Işıklar kapalı, perdeler çekili; kamera gece görüşünde, sayım güvenilirliği düşük.' },
@@ -45,20 +45,15 @@ export interface SimState {
   noisePeak: number;
   lux: number;
   lightsOn: boolean;
+  /** Dış hava sıcaklığı: yalnızca model içinde (açık pencerenin odayı soğutması); sensörü yoktur */
   outTemp: number;
-  ductTemp: number;
   window: boolean;
-  door: boolean;
-  fanMode: 'auto' | 'manual';
-  fanDuty: number;
-  fanRpm: number;
   uptime: number;
 }
 
 const ROOM_VOLUME_L = 180_000; // ~ 8 × 7.5 × 3 m
 const CO2_OUTDOOR = 420;
 const CO2_PER_PERSON_LPS = 0.0052; // sakin oturan yetişkin
-const FAN_MAX_RPM = 1800;
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -113,12 +108,7 @@ export class SimulationEngine {
       lux: 420,
       lightsOn: true,
       outTemp: 9.5,
-      ductTemp: 21,
       window: false,
-      door: false,
-      fanMode: 'auto',
-      fanDuty: 10,
-      fanRpm: 300,
       uptime: 0,
     };
   }
@@ -131,26 +121,19 @@ export class SimulationEngine {
         break;
       case 'lesson':
         st.window = false;
-        st.door = false;
         break;
       case 'break':
-        st.door = true;
         break;
       case 'stuffy':
         st.window = false;
-        st.door = false;
         st.people = Math.max(st.people, 30);
         st.co2 = Math.max(st.co2, 1350);
-        st.fanMode = 'manual';
-        st.fanDuty = 0;
         break;
       case 'noisy':
         st.noise = Math.max(st.noise, 68);
         break;
       case 'ventilate':
         st.window = true;
-        st.fanMode = 'manual';
-        st.fanDuty = 100;
         break;
       case 'dark':
         st.lightsOn = false;
@@ -162,15 +145,9 @@ export class SimulationEngine {
       case 'empty':
         st.people = Math.min(st.people, 3);
         st.window = false;
-        st.door = false;
         st.lightsOn = true;
         break;
     }
-  }
-
-  applyFanCommand(cmd: { mode: 'auto' | 'manual'; duty: number }) {
-    this.state.fanMode = cmd.mode;
-    if (cmd.mode === 'manual') this.state.fanDuty = clamp(cmd.duty, 0, 100);
   }
 
   private phaseForScenario(): Phase {
@@ -200,7 +177,6 @@ export class SimulationEngine {
           st.phase = 'empty';
           st.phaseLeft = PHASE_LENGTH.empty;
         }
-        st.door = st.phase === 'break';
       }
     }
     const phase = this.phaseForScenario();
@@ -218,15 +194,8 @@ export class SimulationEngine {
       if (st.window && (st.co2 < 700 || (phase === 'lesson' && st.co2 < 900))) st.window = false;
     }
 
-    // — Fan (otomatik modda CO₂'ye göre)
-    if (st.fanMode === 'auto') {
-      st.fanDuty = Math.round(clamp(((st.co2 - 700) / 700) * 100, 0, 100));
-    }
-    const rpmTarget = st.fanDuty > 0 ? 250 + (FAN_MAX_RPM - 250) * (st.fanDuty / 100) : 0;
-    st.fanRpm = approach(st.fanRpm, rpmTarget, 0.8, dtReal) + (rpmTarget > 0 ? (r() - 0.5) * 20 : 0);
-
     // — CO₂
-    const ach = 0.4 + (st.window ? 5.5 : 0) + (st.door ? 1 : 0) + (st.fanDuty / 100) * 3; // saatlik hava değişimi
+    const ach = 0.6 + (st.window ? 6.5 : 0); // saatlik hava değişimi (sızıntı + açık pencere)
     const gen = ((st.people * CO2_PER_PERSON_LPS) / ROOM_VOLUME_L) * 1e6; // ppm/sn
     const decay = ((st.co2 - CO2_OUTDOOR) * ach) / 3600;
     st.co2 = clamp(st.co2 + (gen - decay) * dt + (r() - 0.5) * 6, CO2_OUTDOOR - 10, 5000);
@@ -237,14 +206,13 @@ export class SimulationEngine {
     const heating = 22 + st.people * 0.05;
     const tempTarget = st.window ? heating * 0.8 + st.outTemp * 0.2 : heating;
     st.temp = approach(st.temp, tempTarget, st.window ? 0.0012 : 0.0008, dt) + (r() - 0.5) * 0.04;
-    st.ductTemp = approach(st.ductTemp, st.fanDuty > 0 ? st.outTemp + (st.temp - st.outTemp) * 0.4 : st.temp - 0.5, 0.003, dt);
     const humTarget = 36 + st.people * 0.45 - (st.window ? 6 : 0);
     st.hum = clamp(approach(st.hum, humTarget, 0.0008, dt) + (r() - 0.5) * 0.3, 15, 90);
 
     // — Gürültü
     let base = phase === 'lesson' ? 47 : phase === 'break' ? 68 : 35;
     if (st.scenario === 'noisy') base = 74;
-    if (st.door && phase !== 'empty') base += 3;
+    if (st.window && phase !== 'empty') base += 2; // dışarıdan gelen ses
     if (phase === 'lesson' && r() < 0.05) base += 10 * r(); // soru-cevap, gülüşme
     st.noise = clamp(approach(st.noise, base, 1.2, dtReal) + (r() - 0.5) * 3, 28, 100);
     st.noisePeak = clamp(st.noise + 4 + r() * 10, st.noise, 110);
@@ -288,11 +256,7 @@ export class SimulationEngine {
       noise: r1(s.noise),
       noisePeak: r1(s.noisePeak),
       lux: Math.round(s.lux),
-      outTemp: r1(s.outTemp),
-      ductTemp: r1(s.ductTemp),
       window: s.window,
-      door: s.door,
-      fan: { mode: s.fanMode, duty: Math.round(s.fanDuty), rpm: Math.max(0, Math.round(s.fanRpm)) },
       rssi: -55 - Math.round(this.rand() * 10),
       uptime: Math.round(s.uptime),
     };

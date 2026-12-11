@@ -1,4 +1,4 @@
-import type { ConnectionState, FanCommand, VisionCommand } from '@/domain/types';
+import type { ConnectionState, VisionCommand } from '@/domain/types';
 
 /**
  * Ham mesaj olayı. Kaynak ne olursa olsun (simülasyon veya MQTT) mesajlar bu biçimde
@@ -29,7 +29,6 @@ export interface DataSource {
   backfill?(): Backfill;
   start(handlers: DataSourceHandlers): void;
   stop(): void;
-  sendFanCommand(cmd: FanCommand): void;
   /** Kişi sayımını duraklatır / sürdürür. Bağlantı yoksa false döner. */
   sendVisionCommand(cmd: VisionCommand): boolean;
 }

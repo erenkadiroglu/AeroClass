@@ -3,17 +3,12 @@
  * MQTT mesaj biçimleri için bkz. `schema.ts` ve `docs/MQTT_SOZLESMESI.md`.
  */
 
-export type FanMode = 'auto' | 'manual';
-
-export interface FanState {
-  mode: FanMode;
-  /** PWM görev oranı, % (0–100) */
-  duty: number;
-  /** Takometreden okunan devir, RPM */
-  rpm: number;
-}
-
-/** ESP32'den gelen tek bir ölçüm paketi (normalize edilmiş hâli). */
+/**
+ * ESP32'den gelen tek bir ölçüm paketi (normalize edilmiş hâli).
+ *
+ * Sınıftaki sensörler: sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), ses (INMP441), ışık (BH1750) ve
+ * pencere (MC-38 manyetik kontak). Kapı sensörü ve fan yoktur; bu alanlar gelse de yok sayılır.
+ */
 export interface Telemetry {
   /** Ölçüm zamanı (ms, epoch). Cihaz saati yoksa alış zamanı kullanılır. */
   ts: number;
@@ -32,15 +27,8 @@ export interface Telemetry {
   noisePeak?: number;
   /** Aydınlık, lx (BH1750) */
   lux: number;
-  /** Dış ortam sıcaklığı, °C (DS18B20 #1) */
-  outTemp?: number;
-  /** Havalandırma menfezi sıcaklığı, °C (DS18B20 #2) */
-  ductTemp?: number;
-  /** Pencere açık mı (MC-38 #1) */
-  window: boolean;
-  /** Kapı açık mı (MC-38 #2) */
-  door: boolean;
-  fan: FanState;
+  /** Pencere açık mı (MC-38). Sensör henüz bildirmediyse tanımsız. */
+  window?: boolean;
   /** Wi-Fi sinyal gücü, dBm */
   rssi?: number;
   /** Cihazın açık kalma süresi, sn */
@@ -118,11 +106,6 @@ export interface FlowMessage {
 /** Kişi sayım servisine komut (`cmd/vision`, retained). */
 export interface VisionCommand {
   paused: boolean;
-}
-
-export interface FanCommand {
-  mode: FanMode;
-  duty: number;
 }
 
 export interface Thresholds {

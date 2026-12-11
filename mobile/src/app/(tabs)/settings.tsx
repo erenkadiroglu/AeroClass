@@ -255,8 +255,6 @@ export default function Settings() {
                 Gönderilen komutlar
               </Txt>
               <Txt variant="micro" tabular>
-                {tp.fanCommand}
-                {'\n'}
                 {tp.visionCommand}
               </Txt>
             </View>

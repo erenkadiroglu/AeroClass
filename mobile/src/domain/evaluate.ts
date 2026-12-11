@@ -196,7 +196,7 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       icon: 'weather-windy',
       title: 'Sınıf havasız, hemen havalandırın',
       detail: t.window
-        ? `CO₂ ${fmt(t.co2)} ppm. Pencere açık; kapıyı da açarak karşılıklı hava akımı oluşturun.`
+        ? `CO₂ ${fmt(t.co2)} ppm. Pencere açık; değer düşene kadar açık tutun, mümkünse karşılıklı pencereleri de açın.`
         : `CO₂ ${fmt(t.co2)} ppm. Dikkat ve odaklanma düşer. Pencereleri 5–10 dakika açın.`,
     });
   } else if (t.co2 >= th.co2Warn) {
@@ -219,14 +219,14 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
     });
   }
 
-  // Havalandırma tamamlandı, pencere hâlâ açık ve dışarısı soğuk
-  if (ok('co2') && t.window && t.co2 < th.co2Warn - 300 && t.outTemp !== undefined && t.outTemp < 12) {
+  // Havalandırma tamamlandı, pencere hâlâ açık ve sınıf soğumaya başladı
+  if (ok('co2') && ok('temp') && t.window && t.co2 < th.co2Warn - 300 && t.temp < th.tempMin + 1.5) {
     advice.push({
       id: 'window-close',
       severity: 'warning',
       icon: 'window-closed-variant',
       title: 'Pencereyi kapatabilirsiniz',
-      detail: `Hava tazelendi (${fmt(t.co2)} ppm). Dışarısı ${fmt(t.outTemp, 1)} °C; açık pencere ısı kaybına yol açıyor.`,
+      detail: `Hava tazelendi (${fmt(t.co2)} ppm) ve sınıf soğuyor (${fmt(t.temp, 1)} °C). Açık pencere ısı kaybına yol açıyor.`,
     });
   }
 
@@ -247,8 +247,8 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: 'serious',
       icon: 'volume-medium',
       title: 'Gürültü yükseldi',
-      detail: t.door
-        ? `${fmt(t.noise)} dB. Kapı açık; koridor sesi içeri geliyor olabilir.`
+      detail: t.window
+        ? `${fmt(t.noise)} dB. Pencere açık; dışarıdan gelen ses de etkili olabilir.`
         : `${fmt(t.noise)} dB. Ders anlatımı için 60 dB altı önerilir.`,
     });
   }
@@ -262,10 +262,9 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: metric.temp === 'critical' ? 'critical' : 'serious',
       icon: 'thermometer-high',
       title: 'Sınıf çok sıcak',
-      detail:
-        t.outTemp !== undefined && t.outTemp < t.temp - 3
-          ? `${fmt(t.temp, 1)} °C. Dışarısı ${fmt(t.outTemp, 1)} °C; kısa süreli havalandırma odayı serinletir.`
-          : `${fmt(t.temp, 1)} °C. Kaloriferi kısın ya da güneş alan perdeleri kapatın.`,
+      detail: t.window
+        ? `${fmt(t.temp, 1)} °C. Kaloriferi kısın ya da güneş alan perdeleri kapatın.`
+        : `${fmt(t.temp, 1)} °C. Kısa süreli havalandırma, kaloriferi kısmak ya da güneş alan perdeleri kapatmak odayı serinletir.`,
     });
   } else if (t.temp < th.tempMin) {
     advice.push({
@@ -319,7 +318,7 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       detail: 'Kimse yok ama ortam aydınlık. Gereksizse ışıkları kapatarak enerji tasarrufu yapın.',
     });
   }
-  if (people === 0 && t.window && t.outTemp !== undefined && t.outTemp < 12 && (!ok('co2') || t.co2 < th.co2Warn)) {
+  if (people === 0 && t.window && (!ok('co2') || t.co2 < th.co2Warn)) {
     advice.push({
       id: 'empty-window',
       severity: 'warning',

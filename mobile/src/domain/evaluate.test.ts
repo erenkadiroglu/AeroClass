@@ -15,8 +15,6 @@ const base: Telemetry = {
   noise: 45,
   lux: 450,
   window: false,
-  door: false,
-  fan: { mode: 'auto', duty: 0, rpm: 0 },
 };
 const run = (t: Partial<Telemetry>, people = 20) =>
   evaluate({ telemetry: { ...base, ...t }, occupancy: { ts: now, count: people }, thresholds: DEFAULT_THRESHOLDS, now });
@@ -38,7 +36,26 @@ describe('evaluate', () => {
 
   it('pencere zaten açıksa farklı öneri verir', () => {
     const ev = run({ co2: 1650, window: true });
-    assert.match(ev.advice[0]!.detail, /kapıyı/);
+    assert.match(ev.advice[0]!.detail, /açık tutun/);
+    assert.doesNotMatch(ev.advice[0]!.detail, /kapı/i);
+  });
+
+  it('hava tazelenip sınıf soğuyunca pencereyi kapatmayı önerir', () => {
+    assert.ok(run({ window: true, co2: 520, temp: 20.5 }).advice.some((a) => a.id === 'window-close'));
+    // Sınıf hâlâ sıcaksa ya da hava tazelenmediyse önerilmez.
+    assert.ok(!run({ window: true, co2: 520, temp: 23 }).advice.some((a) => a.id === 'window-close'));
+    assert.ok(!run({ window: true, co2: 950, temp: 20.5 }).advice.some((a) => a.id === 'window-close'));
+  });
+
+  it('boş sınıfta açık pencereyi hatırlatır', () => {
+    assert.ok(run({ window: true }, 0).advice.some((a) => a.id === 'empty-window'));
+    assert.ok(!run({ window: false }, 0).advice.some((a) => a.id === 'empty-window'));
+  });
+
+  it('pencere bilgisi yokken (sensör bildirmedi) öneriler kapalı pencere varsayar, hata vermez', () => {
+    const ev = run({ window: undefined, co2: 1650 });
+    assert.equal(ev.advice[0]?.id, 'co2-critical');
+    assert.match(ev.advice[0]!.detail, /Pencereleri/);
   });
 
   it('gürültüyü kademeli değerlendirir', () => {

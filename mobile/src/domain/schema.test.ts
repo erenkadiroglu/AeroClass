@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { encodeFanCommand, normalizeTimestamp, parseOccupancy, parseStatus, parseTelemetry, topics } from './schema';
+import { encodeVisionCommand, normalizeTimestamp, parseOccupancy, parseStatus, parseTelemetry, topics } from './schema';
 
 const valid = {
   v: 1,
@@ -13,8 +13,6 @@ const valid = {
   noise: 52.3,
   lux: 420,
   window: false,
-  door: true,
-  fan: { mode: 'auto', duty: 40, rpm: 820 },
 };
 
 describe('MQTT sözleşmesi', () => {
@@ -23,7 +21,21 @@ describe('MQTT sözleşmesi', () => {
     assert.ok(t);
     assert.equal(t.co2, 812);
     assert.equal(t.ts, 1764590000_000);
-    assert.equal(t.fan.duty, 40);
+    assert.equal(t.window, false);
+  });
+
+  it('kapı ve fan alanlarını (artık sensörü yok) paketi reddetmeden yok sayar', () => {
+    const t = parseTelemetry(JSON.stringify({ ...valid, door: true, fan: { mode: 'auto', duty: 40 }, outTemp: 8, ductTemp: 19 }));
+    assert.ok(t);
+    assert.equal(t.co2, 812);
+    assert.ok(!('door' in t) && !('fan' in t) && !('outTemp' in t));
+  });
+
+  it('pencere bilgisi gelmezse paketi reddetmez; önceki değeri taşır, hiç yoksa bilinmiyor', () => {
+    const { window: _w, ...noWindow } = valid;
+    assert.equal(parseTelemetry(JSON.stringify(noWindow))?.window, undefined);
+    const prev = parseTelemetry(JSON.stringify({ ...valid, window: true }))!;
+    assert.equal(parseTelemetry(JSON.stringify(noWindow), Date.now(), prev)?.window, true);
   });
 
   it('bozuk veya aralık dışı mesajları reddeder', () => {
@@ -54,14 +66,13 @@ describe('MQTT sözleşmesi', () => {
     assert.equal(parseStatus('{"online":false}')?.online, false);
   });
 
-  it('fan komutunu sözleşmeye göre kodlar', () => {
-    assert.deepEqual(JSON.parse(encodeFanCommand({ mode: 'manual', duty: 74.6 })), { v: 1, mode: 'manual', duty: 75 });
-    assert.throws(() => encodeFanCommand({ mode: 'manual', duty: 120 }));
+  it('sayım komutunu sözleşmeye göre kodlar', () => {
+    assert.deepEqual(JSON.parse(encodeVisionCommand({ paused: true })), { v: 1, paused: true });
   });
 
   it('başlıkları önek ve sınıfa göre üretir', () => {
     const t = topics('aeroclass/', 'sinif-101');
     assert.equal(t.telemetry, 'aeroclass/sinif-101/telemetry');
-    assert.equal(t.fanCommand, 'aeroclass/sinif-101/cmd/fan');
+    assert.equal(t.visionCommand, 'aeroclass/sinif-101/cmd/vision');
   });
 });
