@@ -1,5 +1,11 @@
 # Donanım ve bağlantı rehberi
 
+> **Güncel kapsam (1.3.0):** Sınıftaki sensör düğümünde **BH1750** (ışık), **INMP441** (ses), **DHT11** (sıcaklık,
+> nem), **MQ-135** (hava kalitesi), **MC-38** (pencere) ve **2 × DS18B20** (dış ortam ısısı, menfez sıcaklığı)
+> kullanılıyor. **Kapı sensörü (ikinci MC-38) ve fan yoktur**; aşağıdaki listede ve pin haritasında bunlarla ilgili
+> satırlar (fan, takometre, 12 V fan beslemesi, kapı kontağı) ilk tasarımdan kalmadır, yalnızca bilgi içindir.
+> Uygulama ve web paneli `door` ve `fan` alanlarını yok sayar.
+
 ## Malzeme listesi
 
 | # | Bileşen | Görevi | Adet |

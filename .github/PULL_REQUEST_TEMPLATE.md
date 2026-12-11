@@ -4,7 +4,7 @@
 
 ## Etkilenen bölüm
 
-- [ ] Mobil uygulama (`app/`)
+- [ ] Mobil uygulama (`mobile/`)
 - [ ] ESP32 firmware (`firmware/`)
 - [ ] Kişi sayım servisi (`vision/`)
 - [ ] MQTT veri sözleşmesi (`docs/MQTT_SOZLESMESI.md`)

@@ -46,7 +46,7 @@ Bilgisayarın IP adresi: Windows'ta `ipconfig`, macOS/Linux'ta `ip a` veya `ifco
 Donanımı bağlamadan önce broker ve uygulama zincirini simülatörle doğrulayın:
 
 ```bash
-cd app
+cd mobile
 npm install
 npm run simulate -- --url mqtt://localhost:1883
 ```
@@ -54,8 +54,8 @@ npm run simulate -- --url mqtt://localhost:1883
 Telefonda **Ayarlar → MQTT broker** bölümünde adresi `ws://<bilgisayar-IP>:9001` yapın ve
 **Kaydet ve bağlan**'a dokunun.
 
-**Kontrol:** Bağlantı rozeti "Canlı" olur, **Akış** ekranında mesajlar akar, fan modunu "Elle" yapıp bir
-hız seçtiğinizde simülatörün terminalinde "Fan komutu alındı" yazar.
+**Kontrol:** Bağlantı rozeti "Canlı" olur, **Akış** ekranında mesajlar akar. **Kişi sayımı** ekranında sayımı
+duraklattığınızda simülatörün terminalinde "Sayım duraklatıldı (uygulamadan komut)" yazar.
 
 ## 3. Devreyi kur
 

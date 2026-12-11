@@ -1,9 +1,15 @@
 # MQTT veri sözleşmesi (v1)
 
-Uygulama, ESP32 sensör düğümü ve kişi sayım servisi birbirine yalnızca bu sözleşme üzerinden bağlıdır.
+Mobil uygulama, web paneli, ESP32 sensör düğümü ve kişi sayım servisi birbirine yalnızca bu sözleşme üzerinden
+bağlıdır.
 Bir tarafın içi değişse de sözleşmeye uyduğu sürece diğerleri etkilenmez. Sözleşmede değişiklik yapılacaksa
 üç bileşen birlikte güncellenir ve `v` alanı artırılır. Eski istemcileri bozmayan **isteğe bağlı** alan eklemeleri
 (ör. `occupancy.lowLight`, `status.camera`, `status.paused`, `status.preview`, `cmd/vision`) sürümü değiştirmez.
+
+**Sensör kapsamı (1.3.0):** ışık (BH1750), ses (INMP441), sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), pencere
+(MC-38), dış ortam ısısı ve menfez sıcaklığı (2 × DS18B20). Kapı sensörü ve fan yoktur; `door` ve `fan` alanları ile
+`cmd/fan` başlığı sözleşmeden çıkarıldı. Eski bir yazılım bu alanları göndermeye devam etse de paket reddedilmez,
+alanlar sessizce yok sayılır.
 
 ## Başlıklar
 
@@ -15,10 +21,10 @@ Tüm başlıklar `<önek>/<sınıf>/` kökü altındadır. Varsayılan: `aerocla
 | `…/occupancy` | Kişi sayım servisi | Uygulama | 0 | Hayır | Sayı değişince hemen; değişmezse 5 sn'de bir |
 | `…/status/esp32` | ESP32 (LWT) | Uygulama | 1 | **Evet** | Bağlanınca / kopunca |
 | `…/status/vision` | Kişi sayım servisi (LWT) | Uygulama | 1 | **Evet** | Bağlanınca / kopunca |
-| `…/cmd/fan` | Uygulama | ESP32 | 1 | Hayır | Kullanıcı değiştirdikçe |
-| `…/cmd/vision` | Uygulama | Kişi sayım servisi | 1 | **Evet** | Kullanıcı değiştirdikçe |
+| `…/cmd/vision` | Mobil uygulama / web paneli | Kişi sayım servisi | 1 | **Evet** | Kullanıcı değiştirdikçe |
 
-Telefon broker'a **WebSocket** (`ws://…:9001` veya `wss://…:8884/mqtt`), cihazlar **TCP** (`1883`) ile bağlanır.
+Mobil uygulama ve web paneli broker'a **WebSocket** (EMQX Cloud: `wss://…:8084/mqtt`, yerel Mosquitto:
+`ws://…:9001`), cihazlar **TCP** (EMQX Cloud: TLS `8883`, yerel: `1883`) ile bağlanır.
 
 ## `telemetry`
 
@@ -37,8 +43,6 @@ Telefon broker'a **WebSocket** (`ws://…:9001` veya `wss://…:8884/mqtt`), cih
   "outTemp": 8.1,
   "ductTemp": 19.8,
   "window": false,
-  "door": true,
-  "fan": { "mode": "auto", "duty": 40, "rpm": 820 },
   "rssi": -61,
   "uptime": 3600
 }
@@ -56,18 +60,17 @@ Telefon broker'a **WebSocket** (`ws://…:9001` veya `wss://…:8884/mqtt`), cih
 | `noise` | sayı | dB (Leq, 2 sn) | INMP441 | Hayır* |
 | `noisePeak` | sayı | dB | INMP441 | Hayır |
 | `lux` | sayı | lx | BH1750 | Hayır* |
-| `outTemp` | sayı | °C | DS18B20 #1 (dış ortam) | Hayır |
+| `outTemp` | sayı | °C | DS18B20 #1 (dış ortam ısısı) | Hayır |
 | `ductTemp` | sayı | °C | DS18B20 #2 (menfez) | Hayır |
-| `window` | mantıksal | `true` = açık | MC-38 #1 | **Evet** |
-| `door` | mantıksal | `true` = açık | MC-38 #2 | **Evet** |
-| `fan.mode` | `"auto"` / `"manual"` | — | Firmware | Hayır |
-| `fan.duty` | sayı | % (0–100) | PWM görev oranı | Hayır |
-| `fan.rpm` | sayı | devir/dk | Fan takometresi | Hayır |
+| `window` | mantıksal | `true` = açık | MC-38 manyetik kontak | Hayır† |
 | `rssi` | sayı | dBm | Wi-Fi | Hayır |
 | `uptime` | sayı | sn | Firmware | Hayır |
 
 \* Arızalı bir sensörün alanı gönderilmeyebilir veya `null` olabilir. Uygulama paketi reddetmez; son geçerli
 değeri kullanır, hiç değer yoksa "—" gösterir ve "Bazı sensörlerden değer gelmiyor" uyarısı verir.
+
+† `window` gelmezse son bilinen değer kullanılır; hiç gelmediyse pencere "—" (bilinmiyor) gösterilir ve pencereye
+bağlı öneriler (ör. "havalandırma bitti, pencereyi kapatın") verilmez.
 
 **Doğrulama:** Aralık dışındaki değerler (ör. `hum: 140`) veya yanlış tipteki alanlar paketi geçersiz kılar.
 Geçersiz paketler uygulamada **Akış** ekranında "Şemaya uymuyor" olarak işaretlenir ve yok sayılır.
@@ -129,7 +132,7 @@ Basit istemciler düz metin `online` / `offline` da gönderebilir.
 ### Canlı görüntü (`preview`)
 
 Görüntünün kendisi **broker'dan ve buluttan geçmez.** Servis, çalıştığı bilgisayarda küçük bir HTTP sunucusu açar
-(varsayılan port 8090). Broker'a yalnızca adres ve anahtar yazılır; telefon aynı Wi-Fi'deyse görüntüyü doğrudan
+(varsayılan port 8090). Broker'a yalnızca adres ve anahtar yazılır; telefon ya da web paneli aynı ağdaysa görüntüyü doğrudan
 bilgisayardan çeker. Anahtar her servis başlangıcında yeniden üretilir (`PREVIEW_TOKEN` ile sabitlenebilir).
 
 | Adres | Anahtar | Yanıt |
@@ -146,22 +149,8 @@ uymazsa alanı yok sayar, paketin geri kalanı geçerli kalır.
 
 Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul eder. Kamera `no_signal` iken kişi sayım
 servisine bu kural uygulanmaz (servis bilerek sayı göndermiyordur; gerçekten çökerse LWT gelir). Kişi sayısının
-kendisi 15 saniyeden eskiyse bayat sayılır ve gösterilmez. Yaş, mesajın **telefona ulaştığı andan** ölçülür;
-bilgisayarın saati telefonunkinden farklı olsa da sayı yanlışlıkla bayat görünmez.
-
-## `cmd/fan`
-
-```json
-{ "v": 1, "mode": "manual", "duty": 75 }
-```
-
-| Alan | Değerler | Açıklama |
-| --- | --- | --- |
-| `mode` | `auto`, `manual` | `auto`: ESP32 fan hızını CO₂'ye göre ayarlar (700 ppm → %0, 1400 ppm → %100) |
-| `duty` | 0–100 (tamsayı) | Yalnızca `manual` modda kullanılır |
-
-ESP32 komutu uyguladıktan sonra yeni durumu bir sonraki `telemetry` paketindeki `fan` alanıyla bildirir;
-uygulama ekranı bu geri bildirime göre günceller (komutun gerçekten uygulandığı böylece doğrulanır).
+kendisi 15 saniyeden eskiyse bayat sayılır ve gösterilmez. Yaş, mesajın **uygulamaya ulaştığı andan** ölçülür;
+bilgisayarın saati telefonunkinden ya da tarayıcınınkinden farklı olsa da sayı yanlışlıkla bayat görünmez.
 
 ## `cmd/vision`
 
@@ -169,8 +158,8 @@ uygulama ekranı bu geri bildirime göre günceller (komutun gerçekten uyguland
 { "v": 1, "paused": true }
 ```
 
-Kişi sayımını duraklatır (`true`) ya da sürdürür (`false`). Uygulamadaki **Ayarlar › Kamera ve kişi sayımı**
-ekranından gönderilir. Sınav, birebir görüşme gibi durumlarda görüntü işlemeyi durdurmak içindir (gizlilik).
+Kişi sayımını duraklatır (`true`) ya da sürdürür (`false`). Mobil uygulamadaki **Kişi sayımı** ekranından ya da web
+panelindeki **Kişi sayımı** sayfasından / panel kartından gönderilir. Sınav, birebir görüşme gibi durumlarda görüntü işlemeyi durdurmak içindir (gizlilik).
 
 - **Retained** gönderilir: servis o an kapalı olsa da, ya da bilgisayar yeniden başlasa da, açıldığında son tercihi
   broker'dan alır.
@@ -190,5 +179,5 @@ mosquitto_sub -h localhost -t 'aeroclass/#' -v
 
 # Sahte bir ölçüm gönder
 mosquitto_pub -h localhost -t aeroclass/sinif-101/telemetry \
-  -m '{"temp":24,"hum":40,"co2":1600,"noise":72,"lux":350,"window":false,"door":false}'
+  -m '{"temp":24,"hum":40,"co2":1600,"noise":72,"lux":350,"window":false}'
 ```

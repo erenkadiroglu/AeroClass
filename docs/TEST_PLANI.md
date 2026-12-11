@@ -6,7 +6,7 @@ başarısız olanlar için bir [hata kaydı](https://github.com/erenkadiroglu/Ae
 ## 1. Otomatik testler
 
 ```bash
-cd app
+cd mobile
 npm run typecheck
 npm test
 ```
@@ -24,15 +24,17 @@ npm test
   - [ ] Havasız sınıf → "Sınıf havasız, hemen havalandırın" (kritik) + bildirim
   - [ ] Gürültülü sınıf → "Sınıf şu anda çok gürültülü"
   - [ ] Boş sınıf → "Sınıf boş, ışıklar açık olabilir"
-  - [ ] Havalandırma → CO₂ düşüyor, pencere krokide açık
-- [ ] Fan: Elle modda hız seçimi Akış'ta "Komut" olarak görünüyor ve fan durumu güncelleniyor
+  - [ ] Havalandırma → CO₂ düşüyor, pencere krokide açık; sınıf soğuyunca "pencereyi kapatın" önerisi
+  - [ ] Kamera koptu → kişi sayısı "Kamera yok", krokide "Kişi sayısı bilinmiyor"
+- [ ] Ana sayfada kroki ile kamera arasında yana kaydırarak geçiliyor
+- [ ] Kişi sayımı ekranında sayım duraklatılınca Akış'ta "Komut" görünüyor ve kişi sayısı "Durdu" oluyor; uyarı gelmiyor
 - [ ] Grafikler: üç aralık da dolu; dokunup kaydırınca değer ve saat görünüyor
 - [ ] Ölçüm detay ekranı açılıyor, eşikler ve son değerler doğru
 - [ ] Uyarılar: rozet sayısı artıyor, sekme açılınca sıfırlanıyor; "Temizle" çalışıyor
 - [ ] Ayarlar: eşik değişikliği önerileri anında etkiliyor; "Varsayılan" geri alıyor
-- [ ] Tema: Sistem / Koyu / Açık; açık temada tüm metinler okunaklı
+- [ ] Tema: ilk açılışta aydınlık; Aydınlık / Koyu / Sistem arasında geçiş; her iki temada tüm metinler okunaklı
 - [ ] Uygulama kapatılıp açılınca ayarlar korunuyor
-- [ ] Android'de "Animasyonları kaldır" açıkken fan ve akış animasyonları duruyor
+- [ ] Android'de "Animasyonları kaldır" açıkken kroki ve akış animasyonları duruyor
 - [ ] Ekran okuyucu (TalkBack) ile Panel'deki ölçümler anlamlı okunuyor
 
 ## 3. Uygulama (canlı mod, simülatörle)
@@ -45,7 +47,20 @@ npm test
 - [ ] Broker kapatılıp açılınca uygulama kendiliğinden yeniden bağlanıyor
 - [ ] Yanlış broker adresinde anlaşılır hata mesajı
 - [ ] `mosquitto_pub` ile bozuk JSON gönderilince Akış'ta "Şemaya uymuyor", uygulama çökmüyor
-- [ ] HiveMQ (`wss://broker.hivemq.com:8884/mqtt`) ile mobil veri üzerinden bağlantı
+- [ ] EMQX Cloud (`wss://<adres>:8084/mqtt`, kullanıcı adı + şifre) ile mobil veri üzerinden bağlantı
+
+## 3a. Web paneli
+
+`cd web && npm run dev` ile, simülasyon ve canlı modda:
+
+- [ ] İlk açılışta aydınlık tema; Ayarlar › Görünüm ve kenar çubuğundaki düğmeyle koyu temaya geçiş
+- [ ] Panel, Kişi sayımı, Grafikler, Veri akışı, Uyarılar, Ayarlar, Sınıf ekranı açılıyor; tarayıcı konsolunda hata yok
+- [ ] Telefon ve web aynı broker'a bağlıyken aynı değerleri gösteriyor
+- [ ] Web'den sayım duraklatılınca telefonda da "Sayım duraklatıldı" görünüyor (ve tersi)
+- [ ] Sayım duraklatıldığında web'de "Kişi sayımı çalışmıyor" uyarısı çıkmıyor
+- [ ] Kamera sekmesi / Canlı görüntüyü aç: aynı ağda görüntü geliyor; sekme arka plana alınınca akış kesiliyor
+- [ ] EMQX adresi `ws://` veya 8083 portuyla yazılınca Ayarlar'da uyarı çıkıyor
+- [ ] Dar ekranda (telefon tarayıcısı) yatay kaydırma olmadan okunuyor
 
 ## 4. Donanım
 
@@ -54,12 +69,10 @@ npm test
 | Güç | LM2596 çıkışı multimetreyle | 5,0 V ± 0,1 | |
 | BH1750 | Sensörü elle kapat / fenerle aydınlat | < 10 lx / > 1000 lx | |
 | DHT11 | Avuç içine al | Sıcaklık ve nem yükselir | |
-| DS18B20 ×2 | Sırayla elle ısıt | Doğru alan (dış/menfez) değişir | |
 | INMP441 | Sessiz oda / el çırpma, telefon ses ölçerle karşılaştır | Fark < 5 dB | |
+| DS18B20 ×2 | Sırayla elle ısıt | Doğru alan (dış ortam ısısı / menfez) değişir | |
 | MQ-135 | Isınma sonrası nefes ver | CO₂ belirgin yükselir, sonra düşer | |
-| MC-38 pencere/kapı | Mıknatısı ayır | Uygulamada 2 sn içinde "Açık" | |
-| Fan PWM | Elle %0, %50, %100 | Devir sırasıyla artar | |
-| Fan otomatik | CO₂'yi yükselt | Fan kendiliğinden hızlanır | |
+| MC-38 pencere | Mıknatısı ayır | Uygulamada ve panelde 2 sn içinde "Açık" | |
 | Wi-Fi kopması | Hotspot'u kapat-aç | ESP32 kendiliğinden yeniden bağlanır | |
 | Uzun süre | 2 saat çalıştır | Kopma, bellek sorunu, yeniden başlama yok (`uptime` artıyor) | |
 

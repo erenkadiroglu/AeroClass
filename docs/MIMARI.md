@@ -9,34 +9,46 @@ flowchart TB
     VIS[Kişi sayım servisi<br/>Python / YOLO / OpenCV]
   end
   BRK[(MQTT broker<br/>EMQX Cloud veya Mosquitto)]
-  subgraph Uygulama[AeroClass — React Native]
+  subgraph Ortak[Ortak katmanlar — mobile/src]
     DS[Veri kaynağı<br/>MQTT veya Simülasyon]
+    PIPE[Veri hattı<br/>services/pipeline.ts]
     PARSE[Sözleşme doğrulama<br/>zod]
     STORE[Durum deposu<br/>zustand]
     EVAL[Değerlendirme motoru<br/>skor, öneriler, uyarılar]
-    UI[Ekranlar<br/>Panel, Grafikler, Akış, Uyarılar, Ayarlar]
   end
+  MOB[Mobil uygulama<br/>React Native / Expo]
+  WEB[Web paneli<br/>React / Vite]
   ESP -- telemetry, status --> BRK
   VIS -- occupancy, status --> BRK
   BRK <--> DS
-  DS --> PARSE --> STORE --> UI
+  DS --> PIPE --> PARSE --> STORE
   STORE --> EVAL --> STORE
-  UI -- fan komutu --> DS
+  STORE --> MOB
+  STORE --> WEB
+  MOB -- cmd/vision --> DS
+  WEB -- cmd/vision --> DS
+  VIS -. canlı görüntü, yalnızca yerel ağ .-> MOB
+  VIS -. canlı görüntü, yalnızca yerel ağ .-> WEB
 ```
 
-## Katmanlar (app/src)
+## Katmanlar (mobile/src)
 
 | Klasör | Sorumluluk | Bağımlılık |
 | --- | --- | --- |
 | `domain/` | Veri tipleri, MQTT sözleşmesi (zod şemaları), eşikler, değerlendirme kuralları | Yok (saf TypeScript) |
 | `services/simulation/` | Fiziksel olarak tutarlı sınıf simülatörü | Yok — Node.js'te de çalışır |
 | `services/datasource/` | `DataSource` arayüzü; `MqttDataSource` ve `SimulationDataSource` | mqtt.js |
-| `services/runtime.ts` | Mesajları ayrıştırır, depoyu günceller, uyarı ve bildirim üretir | domain, store |
+| `services/pipeline.ts` | Platformdan bağımsız veri hattı: mesajları ayrıştırır, depoyu günceller, düğüm zaman aşımını izler, uyarı ve bildirim üretir | domain, store |
+| `services/runtime.ts` | Hattın mobil bağlantısı: AsyncStorage, Expo bildirimleri (web panelinde `web/src/services/runtime.ts`: localStorage, tarayıcı bildirimi) | pipeline |
 | `store/` | Canlı durum (`live`) ve kalıcı ayarlar (`settings`, AsyncStorage) | zustand |
 | `components/`, `app/` | Arayüz; Expo Router ile dosya tabanlı yönlendirme | React Native |
 
 `domain/` ve simülasyon motoru React Native'e bağımlı olmadığından birim testleri Node.js'te çalışır ve aynı
 motor `scripts/simulator.ts` ile gerçek bir MQTT broker'ına da yayın yapar.
+
+Web paneli bu katmanları kopyalamaz, doğrudan `../mobile/src` içinden derler (Vite takma adı `@/`). Böylece bir
+kural ya da sözleşme değişikliği iki istemciye birlikte gelir; mobil ile web arasında "biri güncel, öteki eski"
+durumu oluşmaz. Ekranlar ise her platformda ayrıdır (React Native bileşenleri / HTML ve CSS).
 
 ## Kararlar
 
@@ -48,7 +60,8 @@ motor `scripts/simulator.ts` ile gerçek bir MQTT broker'ına da yayın yapar.
 - TypeScript sıkı mod: sözleşmedeki alan adlarındaki bir yazım hatası derleme anında yakalanır.
 
 Alternatifler: Flutter (Dart; ekip TypeScript bildiği için öğrenme maliyeti), yerel Kotlin (yalnızca Android),
-web paneli (bildirim ve telefonda çalışma deneyimi zayıf).
+yalnızca web (bildirim ve telefonda çalışma deneyimi zayıf). Web paneli bu yüzden telefonun yerine değil,
+öğretmen bilgisayarı ve projeksiyon için ikinci bir istemci olarak eklendi.
 
 ### MQTT (yayınla/abone ol)
 
@@ -56,7 +69,7 @@ web paneli (bildirim ve telefonda çalışma deneyimi zayıf).
 - Cihazlar ve uygulama birbirini tanımaz; yalnızca başlıkları bilir. Kamera servisi, ESP32 veya uygulama
   birbirinden bağımsız yeniden başlatılabilir.
 - **Retained + LWT** ile cihazın çevrimdışı olduğu, uygulama sonradan açılsa bile bilinir.
-- Telefon tarafında MQTT over WebSocket kullanılır; ek bir sunucu (backend) gerekmez.
+- Telefon ve tarayıcı tarafında MQTT over WebSocket kullanılır; ek bir sunucu (backend) gerekmez.
 
 HTTP/REST yerine MQTT: sürekli akan, küçük ve sık mesajlar için yoklama (polling) gerektirmez, gecikme düşüktür.
 
@@ -95,13 +108,29 @@ Servis kamera durumunu ayrıca bildirir (`status/vision` → `camera`). Kamera g
 uygulama kişi sayısını **bilinmiyor** kabul eder: eski değeri canlıymış gibi göstermez, sınıfı boş da saymaz
 (`domain/occupancy.ts`).
 
+Sayım, mobil uygulamanın ya da web panelinin **Kişi sayımı** ekranından duraklatılabilir (`cmd/vision`, retained).
+Duraklatma bir arıza sayılmaz: uyarı üretilmez, kişi sayısı "Sayım duraklatıldı" olarak gösterilir.
+
+Canlı görüntü broker'dan geçmez: servis yerel ağda erişim anahtarlı küçük bir HTTP sunucusu açar, broker'a yalnızca
+adres ve anahtarı yazar. Telefon ya da tarayıcı aynı ağdaysa görüntüyü doğrudan bilgisayardan alır. Web paneli
+https ile yayımlanırsa tarayıcı http görüntüyü (karışık içerik) engeller; panel bu durumu algılar ve görüntüyü yeni
+sekmede açmayı önerir.
+
 Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kısa süre kapatmasını bastırır.
 İsteğe bağlı ilgi bölgesi (ROI), kapıdan görünen koridordaki kişileri sayım dışında bırakır.
 
+### Sensör kapsamı
+
+Işık (BH1750), ses (INMP441), sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), pencere (MC-38), dış ortam ısısı ve
+menfez sıcaklığı (2 × DS18B20). Kapı sensörü ve fan yoktur; havalandırma önerileri pencereye ve dış ortam ısısına
+göre verilir (ör. dışarısı soğuksa havalandırma bitince "pencereyi kapatın"). Sözleşme eski alanları (`door`, `fan`)
+reddetmez, yok sayar; bu yüzden eski firmware'le de çalışılabilir.
+
 ### Görsel dil
 
-"Kara tahta ve tebeşir": koyu tema sınıf tahtasının arduvaz yeşili, metinler tebeşir beyazı. Panelin ana öğesi
-sınıfın canlı krokisidir; oturan kişiler, pencere/kapı durumu ve fanın dönüş hızı anlık olarak çizilir. Durumlar
+"Kara tahta ve tebeşir": varsayılan aydınlık temada açık gri-yeşil zemin üzerinde beyaz kartlar ve arduvaz rengi
+çizgiler; koyu tema sınıf tahtasının arduvaz yeşili, metinler tebeşir beyazı. Panelin ana öğesi sınıfın canlı
+krokisidir; oturan kişiler, pencere durumu ve hava kalitesine göre renklenen zemin anlık olarak çizilir. Durumlar
 hiçbir zaman yalnızca renkle anlatılmaz (simge + metin), renk paleti renk körlüğü simülasyonuyla doğrulanmıştır.
 Hareket azaltma (reduce motion) ayarı açık cihazlarda animasyonlar durur.
 
@@ -110,11 +139,12 @@ Hareket azaltma (reduce motion) ayarı açık cihazlarda animasyonlar durur.
 | Bileşen | Teknoloji |
 | --- | --- |
 | Mobil uygulama | React Native 0.88, Expo SDK 58, TypeScript 6, Expo Router |
-| Durum yönetimi | zustand 5 (+ AsyncStorage kalıcılığı) |
+| Web paneli | React 19, Vite 8, TypeScript 6, @mdi/js simgeleri |
+| Durum yönetimi | zustand 5 (+ AsyncStorage / localStorage kalıcılığı) |
 | Doğrulama | zod 4 |
 | MQTT istemcisi | mqtt.js 5 (WebSocket) |
-| Grafikler | react-native-svg ile özel çizim (ek grafik kütüphanesi yok) |
+| Grafikler | react-native-svg / SVG ile özel çizim (ek grafik kütüphanesi yok) |
 | Firmware | ESP32 Arduino çekirdeği, PlatformIO, PubSubClient, ArduinoJson 7 |
 | Kişi sayımı | Python, Ultralytics YOLO11n, OpenCV, paho-mqtt 2 |
 | Broker | EMQX Cloud Serverless (TLS, kimlik doğrulama) / Eclipse Mosquitto 2 (yerel) |
-| CI/CD | GitHub Actions: tip denetimi, testler, firmware derleme, APK üretimi |
+| CI/CD | GitHub Actions: tip denetimi, testler, web derleme, firmware derleme, APK üretimi |
