@@ -44,7 +44,8 @@ export const useSettings = create<SettingsState>()(
       roomName: 'Derslik B-204',
       thresholds: DEFAULT_THRESHOLDS,
       notifications: true,
-      theme: 'system',
+      // Varsayılan aydınlık tema; Ayarlar › Görünüm'den koyu ya da sistem seçilebilir.
+      theme: 'light',
       setSource: (source) => set({ source }),
       setMqtt: (m) => set((s) => ({ mqtt: { ...s.mqtt, ...m } })),
       setRoomName: (roomName) => set({ roomName }),
@@ -55,8 +56,13 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'aeroclass.settings',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => AsyncStorage),
+      // v2: varsayılan tema "sistem" yerine aydınlık oldu; eski varsayılanı taşıyanlar aydınlığa geçer.
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<SettingsState>;
+        return (version < 2 && (p.theme === undefined || p.theme === 'system') ? { ...p, theme: 'light' } : p) as SettingsState;
+      },
       partialize: ({ source, mqtt, roomName, thresholds, notifications, theme }) => ({
         source,
         mqtt,

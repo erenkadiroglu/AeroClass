@@ -357,9 +357,9 @@ export default function Settings() {
           value={s.theme}
           onChange={s.setTheme}
           options={[
-            { value: 'system', label: 'Sistem' },
+            { value: 'light', label: 'Aydınlık' },
             { value: 'dark', label: 'Koyu' },
-            { value: 'light', label: 'Açık' },
+            { value: 'system', label: 'Sistem' },
           ]}
         />
       </Section>

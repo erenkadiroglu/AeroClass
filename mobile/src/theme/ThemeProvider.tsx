@@ -5,7 +5,7 @@ import { useSettings } from '@/store/settings';
 
 import { dark, light, type Palette } from './tokens';
 
-const ThemeContext = createContext<Palette>(dark);
+const ThemeContext = createContext<Palette>(light);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const pref = useSettings((s) => s.theme);

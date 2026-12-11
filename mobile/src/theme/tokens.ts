@@ -45,13 +45,14 @@ export const dark: Palette = {
 
 export const light: Palette = {
   scheme: 'light',
-  bg: '#EBF0ED',
+  bg: '#F2F5F3',
   surface: '#FFFFFF',
-  raised: '#F4F7F5',
-  line: '#D5DED9',
+  raised: '#F5F8F6',
+  line: '#DCE4DF',
   text: '#13201B',
   textDim: '#4A5C54',
-  textFaint: '#73847C',
+  // Beyaz zeminde küçük yazı için en az 4.5:1 kontrast (WCAG AA)
+  textFaint: '#66776F',
   accent: '#1D6796',
   onAccent: '#FFFFFF',
   chalk: '#2E4038',
