@@ -1,11 +1,14 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AdviceList } from '@/components/AdviceList';
 import { ConnectionBadge } from '@/components/ConnectionBadge';
 import { FanControl } from '@/components/FanControl';
+import { HomeCamera } from '@/components/HomeCamera';
 import { Icon } from '@/components/Icon';
 import { MetricRow } from '@/components/MetricRow';
+import { Pager } from '@/components/Pager';
 import { RoomPlan } from '@/components/RoomPlan';
 import { Screen } from '@/components/Screen';
 import { Section } from '@/components/Section';
@@ -13,7 +16,7 @@ import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { scoreSeverity } from '@/domain/evaluate';
 import { METRIC_ORDER } from '@/domain/metrics';
-import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
+import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
@@ -22,14 +25,29 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { ago, duration, num } from '@/utils/format';
 
-function StateChip({ icon, label, value, active, onPress }: { icon: string; label: string; value: string; active?: boolean; onPress?: () => void }) {
+function StateChip({
+  icon,
+  label,
+  value,
+  note,
+  active,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  value: string;
+  /** Değerin altında küçük bilgi, örn. son güncelleme ("şimdi", "4 sn önce") */
+  note?: string;
+  active?: boolean;
+  onPress?: () => void;
+}) {
   const c = useTheme();
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${label}: ${value}`}
+      accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ''}`}
       accessibilityHint={onPress ? 'Kişi sayımı ayrıntılarını açar' : undefined}
       style={({ pressed }) => [styles.chip, { borderColor: active ? c.accent : c.line, backgroundColor: c.surface, opacity: pressed ? 0.75 : 1 }]}
     >
@@ -40,6 +58,11 @@ function StateChip({ icon, label, value, active, onPress }: { icon: string; labe
       <Txt variant="smallStrong" tabular>
         {value}
       </Txt>
+      {note ? (
+        <Txt variant="micro" tone="faint" tabular numberOfLines={1}>
+          {note}
+        </Txt>
+      ) : null}
     </Pressable>
   );
 }
@@ -70,6 +93,8 @@ export default function Dashboard() {
   const history = useLive((s) => s.history);
   const nodes = useLive((s) => s.nodes);
   const connection = useLive((s) => s.connection);
+  // Üstteki alan: 0 = sınıf krokisi, 1 = canlı kamera (yana kaydırarak ya da sekmeyle)
+  const [page, setPage] = useState(0);
 
   const values: Record<string, number | undefined> = {
     co2: t?.co2,
@@ -85,16 +110,30 @@ export default function Dashboard() {
 
   return (
     <Screen title={roomName} subtitle={t ? `Son ölçüm ${ago(t.ts, now)}` : 'Ölçüm bekleniyor'} right={<ConnectionBadge />}>
-      <RoomPlan
-        people={occ.people}
-        peopleNote={peopleNote}
-        window={t?.window}
-        door={t?.door}
-        fanDuty={t?.fan.duty}
-        air={ev?.metric.co2}
-        pulseKey={t?.ts}
-        sensorOnline={!!nodes.esp32?.online}
-        cameraOnline={occ.state === 'live'}
+      <Pager
+        page={page}
+        onPageChange={setPage}
+        pages={[
+          {
+            key: 'room',
+            label: 'Sınıf',
+            icon: 'floor-plan',
+            render: () => (
+              <RoomPlan
+                people={occ.people}
+                peopleNote={peopleNote}
+                window={t?.window}
+                door={t?.door}
+                fanDuty={t?.fan.duty}
+                air={ev?.metric.co2}
+                pulseKey={t?.ts}
+                sensorOnline={!!nodes.esp32?.online}
+                cameraOnline={occ.state === 'live'}
+              />
+            ),
+          },
+          { key: 'camera', label: 'Kamera', icon: 'cctv', render: (active) => <HomeCamera visible={active} /> },
+        ]}
       />
 
       <View style={styles.chips}>
@@ -104,6 +143,7 @@ export default function Dashboard() {
           value={
             occ.people !== undefined ? `${occ.people}/${capacity}` : occ.state === 'no-camera' ? 'Kamera yok' : occ.state === 'paused' ? 'Durdu' : '—'
           }
+          note={occ.state === 'live' && occ.occupancy ? occupancyFreshness(occ.occupancy, now, ago) : undefined}
           active={(occ.people ?? 0) > 0}
           onPress={() => router.push('/camera')}
         />

@@ -113,7 +113,8 @@ python person_counter.py                     # 4) çalıştır
 ```
 
 İlk çalıştırmada YOLO modeli (yaklaşık 6 MB) indirilir. Sürekli çalıştırmak için Windows'ta
-`vision\scripts\baslat-windows.bat` kullanın (çökerse kendiliğinden yeniden başlar).
+`vision\scripts\baslat-windows.bat` kullanın (çökerse kendiliğinden yeniden başlar). Bilgisayar açılınca kendiliğinden
+başlaması için bir kez `vision\scripts\otomatik-baslat-ac.bat` çalıştırın.
 
 **Kontrol:** Terminalde `Kamera: görüntü geliyor` ve `Kişi sayısı: N` satırları; uygulamada kişi sayısı ve krokide
 dolu sıralar; Akış ekranında Tapo ve Kişi sayımı kutuları yeşil.

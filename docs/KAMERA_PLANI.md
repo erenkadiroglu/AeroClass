@@ -86,7 +86,7 @@ Bu ölçütler [TEST_PLANI.md](TEST_PLANI.md) §5'i genişletir. Hepsi **ölçü
 | K5 | Kamera kopması | Uygulama ≤ 10 sn içinde "kamera yok" gösterir. **Eski sayı canlıymış gibi gösterilmez.** |
 | K6 | Kendiliğinden toparlanma | Kamera veya ağ geri geldikten sonra ≤ 30 sn içinde sayım devam eder |
 | K7 | Kararlılık | 2 saat kesintisiz çalışma, bellek artışı yok |
-| K8 | Gizlilik | Hiçbir kare diske ya da ağa (broker, bulut) gitmez. Bu, kodla ve ağ izlemesiyle doğrulanır. |
+| K8 | Gizlilik | Hiçbir kare diske, broker'a ya da buluta gitmez. Canlı görüntü yalnızca yerel ağda, anahtarla ve biri izlerken üretilir. Bu, kodla ve ağ izlemesiyle doğrulanır. |
 
 ---
 
@@ -217,7 +217,7 @@ açacak** sorunlar bulundu. Satır numaraları v1.0.0'daki dosyaya aittir; **hep
 | H3 | Aynı kare tekrar tekrar işleniyor | Ana döngü yeni kare olup olmadığını kontrol etmiyor | `fps` gerçeği yansıtmaz. Medyan penceresi aynı karenin kopyalarıyla dolar ve filtre etkisizleşir. | Kareye sıra numarası eklenir, yeni kare yoksa beklenir |
 | H4 | Akış donduğunda `cap.read()` süresiz bekleyebilir | satır 115 ve 131 | Servis takılı kalır, yeniden bağlanmaz | FFmpeg zaman aşımı: `rtsp_transport;tcp\|timeout;5000000`, ayrıca `CAP_PROP_OPEN_TIMEOUT_MSEC` ve `CAP_PROP_READ_TIMEOUT_MSEC` |
 | H5 | Hiç kişi yokken güven skoru güncellenmiyor | satır 217 | Boş sınıfta eski bir güven değeri gösterilir | Kişi yoksa güven ayrı ele alınır (ör. `null`) |
-| H6 | Medyan penceresi **kare sayısına** göre (5 kare) | `SMOOTHING_WINDOW` | Kare hızı değiştikçe filtrenin süresi de değişir | Zamana dayalı pencere: son 10 sn'nin medyanı |
+| H6 | Medyan penceresi **kare sayısına** göre (5 kare) | `SMOOTHING_WINDOW` | Kare hızı değiştikçe filtrenin süresi de değişir | Zamana dayalı pencere: son N sn'nin medyanı (`SMOOTHING_SECONDS`, 1.1.0'da 10 sn, 1.2.0'dan beri 1,5 sn) |
 
 **3.2 Doğruluğu artıracak geliştirmeler**
 
@@ -320,7 +320,7 @@ flowchart LR
   subgraph PC[Dizüstü bilgisayar — kişi sayım servisi]
     RD[Okuma iş parçacığı<br/>en son kare + zaman damgası] --> GATE{Kare taze mi?<br/>≤ 5 sn}
     GATE -- evet --> DET[YOLO kişi tespiti<br/>TARGET_FPS ile]
-    DET --> ROI[ROI filtresi<br/>ayak noktası] --> MED[10 sn medyan]
+    DET --> ROI[ROI filtresi<br/>ayak noktası] --> MED[1,5 sn medyan]
     GATE -- hayır --> ST[camera: no_signal]
   end
   MED -- occupancy --> B[(MQTT broker)]
@@ -328,7 +328,8 @@ flowchart LR
   B -- WebSocket --> APP[AeroClass uygulaması]
 ```
 
-Görüntü yalnızca RAM'de ve tek kare olarak tutulur. Ağa yalnızca sayı ve durum çıkar.
+Görüntü yalnızca RAM'de ve tek kare olarak tutulur. Broker'a ve buluta yalnızca sayı ve durum çıkar. Uygulamadaki
+canlı görüntü, servisin yerel ağdaki anahtarlı sunucusundan doğrudan telefona gelir ([vision/README.md](../vision/README.md#uygulamada-canlı-görüntü)).
 
 ---
 
@@ -355,7 +356,8 @@ düzeltilmelidir. Sunumda da bu şekilde anlatılmalıdır.
 
 - [ ] Kurum veya okul yönetiminden yazılı izin. Ortamda reşit olmayanlar varsa velilerin de
   bilgilendirilmesi.
-- [ ] Sınıf kapısına **bilgilendirme notu**: amaç, görüntünün saklanmadığı, sorumlu kişi.
+- [ ] Sınıf kapısına **bilgilendirme notu**: amaç, görüntünün saklanmadığı, canlı görüntüyü kimlerin
+  izleyebildiği (yalnızca uygulamayı kullanan proje ekibi, yerel ağdan), sorumlu kişi.
 - [ ] Kamerada kayıt, microSD ve bulut (Tapo Care) kapalı. Tapo hesabına yalnızca proje sorumlusu erişir.
 - [ ] RTSP şifresi yalnızca `vision/.env` içinde tutulur (zaten `.gitignore`'da) ve ekip içinde güvenli
   kanaldan paylaşılır. Şifre asla commit'lenmez veya sohbet gruplarına yazılmaz.

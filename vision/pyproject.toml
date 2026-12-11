@@ -1,6 +1,6 @@
 [project]
 name = "aeroclass-vision"
-version = "1.1.0"
+version = "1.2.0"
 description = "AeroClass kişi sayım servisi (Tapo C200 + YOLO + MQTT)"
 requires-python = ">=3.10"
 authors = [{ name = "Eren KADİROĞLU" }]

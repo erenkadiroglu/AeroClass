@@ -203,9 +203,19 @@ def occupancy_payload(ts: float, count: int, confidence: float | None, fps: floa
 
 
 def status_payload(
-    online: bool, camera: str | None = None, fw: str | None = None, paused: bool | None = None, roi: bool | None = None
+    online: bool,
+    camera: str | None = None,
+    fw: str | None = None,
+    paused: bool | None = None,
+    roi: bool | None = None,
+    preview: dict | None = None,
 ) -> dict:
-    """`status/vision` mesajı. `paused`: sayım uygulamadan duraklatıldı; `roi`: sayım alanı çizilmiş."""
+    """`status/vision` mesajı.
+
+    `paused`: sayım uygulamadan duraklatıldı; `roi`: sayım alanı çizilmiş;
+    `preview`: yerel ağ önizlemesinin adresi ve erişim anahtarı (`{"url": ..., "token": ...}`). Görüntünün kendisi
+    broker'a hiç gitmez; uygulama görüntüyü bu adresten, yalnızca aynı yerel ağdayken doğrudan alır.
+    """
     payload: dict = {"online": online}
     if fw:
         payload["fw"] = fw[:32]
@@ -215,6 +225,8 @@ def status_payload(
         payload["paused"] = paused
     if online and roi is not None:
         payload["roi"] = roi
+    if online and preview:
+        payload["preview"] = preview
     return payload
 
 

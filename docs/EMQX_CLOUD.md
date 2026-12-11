@@ -26,7 +26,8 @@ işlemi. AeroClass için tahmini kullanım: ESP32 + servis + 2 telefon 7/24 bağ
 (kotanın ~%17'si), veri ≈ ayda 100 MB'ın altında. Kotayı aşmamak için uygulama yalnızca açıkken bağlı kalır.
 
 **Gizlilik:** Buluta yalnızca sensör ölçümleri ve **anonim kişi sayısı** gider. Kamera görüntüsü sınıftaki
-bilgisayarda işlenir, hiçbir yere gönderilmez. Dağıtım bölgesi olarak AB'de (ör. Frankfurt) bir bölge seçilmesi önerilir.
+bilgisayarda işlenir, buluta gönderilmez. Uygulamadaki canlı görüntü telefona yerel ağdan doğrudan gelir; EMQX'e
+yalnızca adresi ve erişim anahtarı yazılır (bu yüzden görüntü kotayı da tüketmez). Dağıtım bölgesi olarak AB'de (ör. Frankfurt) bir bölge seçilmesi önerilir.
 
 ## 1. Hesap ve dağıtım (senin yapacakların)
 

@@ -2,6 +2,35 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.2.0] — 2026-12-11
+
+### Eklendi
+
+- **Uygulamada canlı kamera görüntüsü** (Kamera ve kişi sayımı › Canlı görüntüyü aç): tespit kutuları, sayım
+  alanı ve sayı çizili. Görüntü broker'dan ve buluttan **geçmez**; kişi sayım servisi yerel ağda anahtarlı bir
+  MJPEG sunucusu açar (`PREVIEW_PORT`, varsayılan 8090), telefon aynı Wi-Fi'deyse doğrudan oradan izler. Broker'a
+  yalnızca adres ve her başlangıçta değişen anahtar yazılır (`status/vision` → `preview`, isteğe bağlı alan; sözleşme
+  v1 ile uyumlu). Anahtarsız istek reddedilir, en fazla 3 izleyici, görüntü yalnızca biri izlerken üretilir, sayım
+  duraklatılınca durur. İsteğe bağlı baş bölgesi bulanıklaştırma (`PREVIEW_BLUR_FACES`).
+- **Panelde kroki ↔ kamera**: sınıf krokisi sola kaydırılınca (ya da altındaki "Kamera" sekmesine dokununca) canlı
+  görüntüye geçilir. Görüntü yalnızca o sayfa ekrandayken açılır; geri kaydırınca, başka sekmeye geçince ya da
+  uygulama arka plana alınınca bağlantı kapanır.
+- **"Canlı" göstergesi**: panelde ve kişi sayımı ekranında sayının ne kadar yeni olduğu ("canlı" / "12 sn önce").
+- Windows'ta servisin bilgisayar açılınca kendiliğinden başlaması: `vision/scripts/otomatik-baslat-ac.bat`
+  (geri almak için `otomatik-baslat-kapat.bat`).
+
+### Değişti
+
+- **Kişi sayısı anında güncellenir** (önce ~5–10 sn): işlem hızı 4 kare/sn, medyan penceresi 10 sn yerine 1,5 sn,
+  sayı değiştiği anda yayımlanır; değişmezse 5 sn'de bir tekrar gönderilir. Broker trafiği sabit 2 sn aralığa göre azalır.
+- Kişi sayım servisinde çizim kodu `render.py`'ye ayrıldı; bilgisayardaki önizleme penceresi ve telefondaki görüntü
+  aynı çizimi kullanır.
+
+### Düzeltildi
+
+- Bilgisayarın saati telefonunkinden farklıysa kişi sayısı yanlışlıkla "bayat" görünebiliyordu; yaş artık mesajın
+  telefona ulaştığı andan ölçülür.
+
 ## [1.1.0] — 2026-12-11
 
 ### Eklendi

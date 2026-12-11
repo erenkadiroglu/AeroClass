@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+
+import { previewErrorText } from '@/domain/preview';
+import { useTheme } from '@/theme/ThemeProvider';
+import { radius, space } from '@/theme/tokens';
+
+import { Icon } from './Icon';
+import { Txt } from './Txt';
+
+export interface CameraPreviewProps {
+  /** Servisin `/view?token=…` sayfası (yalnızca yerel ağ) */
+  viewUrl: string;
+  host: string;
+  /** Görüntü dokunuşları almaz; üstteki kaydırılabilir sayfa görüntünün üstünden de kaydırılabilsin diye */
+  passTouches?: boolean;
+}
+
+/**
+ * Sayım servisinin yerel ağdaki canlı görüntüsü (MJPEG, kişi kutularıyla). Görüntü buluta gitmez.
+ * Ekran kapanınca bağlantı da kapanır; servis kimse izlemiyorken görüntü üretmez.
+ */
+export function CameraPreview({ viewUrl, host, passTouches }: CameraPreviewProps) {
+  const c = useTheme();
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const origin = viewUrl.slice(0, viewUrl.indexOf('/view'));
+
+  const retry = () => {
+    setError(undefined);
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  };
+
+  return (
+    <View style={[styles.frame, { borderColor: c.line }]}>
+      {error ? (
+        <View style={[styles.center, { backgroundColor: c.raised }]}>
+          <Icon name="wifi-off" size={28} color={c.status.warning} />
+          <Txt variant="small" style={{ textAlign: 'center' }}>
+            {error}
+          </Txt>
+          <Pressable
+            onPress={retry}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.retry, { borderColor: c.accent, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Icon name="refresh" size={18} color={c.accent} />
+            <Txt variant="smallStrong" tone="accent">
+              Tekrar dene
+            </Txt>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <View style={styles.web} pointerEvents={passTouches ? 'none' : 'auto'}>
+            <WebView
+              key={attempt}
+              source={{ uri: viewUrl }}
+              style={styles.web}
+              containerStyle={{ backgroundColor: '#000' }}
+              originWhitelist={['http://*', 'https://*']}
+              // Sayfa dışına (başka bir siteye) gidilmez; yalnızca servisin kendi adresi açılır.
+              onShouldStartLoadWithRequest={(r) => r.url.startsWith(origin)}
+              setSupportMultipleWindows={false}
+              scrollEnabled={false}
+              bounces={false}
+              overScrollMode="never"
+              cacheEnabled={false}
+              incognito
+              mixedContentMode="never"
+              onLoadEnd={() => setLoading(false)}
+              onError={() => setError(previewErrorText(host))}
+              onHttpError={(e) => setError(previewErrorText(host, e.nativeEvent.statusCode))}
+              accessibilityLabel="Sınıfın canlı kamera görüntüsü"
+            />
+          </View>
+          {loading ? (
+            <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
+              <ActivityIndicator color="#fff" />
+              <Txt variant="small" color="#ddd">
+                {host} bağlanılıyor…
+              </Txt>
+            </View>
+          ) : null}
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: { aspectRatio: 16 / 9, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#000', borderWidth: StyleSheet.hairlineWidth },
+  web: { flex: 1, backgroundColor: '#000' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.lg },
+  retry: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, minHeight: 40, borderRadius: radius.md, borderWidth: 1 },
+});

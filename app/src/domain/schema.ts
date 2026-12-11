@@ -74,6 +74,14 @@ export const statusSchema = z.object({
     .transform((v): CameraState | undefined => (CAMERA_STATES as readonly string[]).includes(v ?? '') ? (v as CameraState) : undefined),
   paused: z.boolean().optional(),
   roi: z.boolean().optional(),
+  // Yerel ağ önizlemesi. Biçimi bozuksa yalnızca bu alan yok sayılır, durum mesajı geçerli kalır.
+  preview: z
+    .object({
+      url: z.string().max(200).regex(/^https?:\/\/[^\s/]+$/),
+      token: z.string().min(8).max(128).regex(/^[\w-]+$/),
+    })
+    .optional()
+    .catch(undefined),
 });
 
 export const fanCommandSchema = z.object({
@@ -133,7 +141,7 @@ export function parseTelemetry(raw: string, receivedAt = Date.now(), prev?: Tele
 export function parseOccupancy(raw: string, receivedAt = Date.now()): Occupancy | null {
   const r = occupancySchema.safeParse(parseJson(raw));
   if (!r.success) return null;
-  return { ...r.data, ts: normalizeTimestamp(r.data.ts, receivedAt) };
+  return { ...r.data, ts: normalizeTimestamp(r.data.ts, receivedAt), receivedAt };
 }
 
 export function parseStatus(raw: string, receivedAt = Date.now()): NodeStatus | null {

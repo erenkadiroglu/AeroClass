@@ -182,7 +182,8 @@ function checkNodes() {
     // Kamera görüntüsü yokken servis bilerek sayı göndermez; bu bir çökme değildir. Servisin gerçekten
     // kapandığını broker LWT ile bildirir.
     if (id === 'vision' && ((n?.camera && n.camera !== 'ok') || n?.paused)) return;
-    const lastData = id === 'esp32' ? live.telemetry?.ts : live.occupancy?.ts;
+    const occ = live.occupancy;
+    const lastData = id === 'esp32' ? live.telemetry?.ts : occ ? (occ.receivedAt ?? occ.ts) : undefined;
     if (n?.online && lastData && now - lastData > NODE_TIMEOUT_MS) live.setNode(id, { ...n, online: false, ts: now });
   });
   reevaluate();
