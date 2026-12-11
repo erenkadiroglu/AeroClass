@@ -30,7 +30,7 @@ export function brokerWarnings(cfg: MqttConfig): string[] {
   if (!u) return ['Adres ws:// veya wss:// ile başlamalı. Örnek: wss://adres:8084/mqtt'];
   const out: string[] = [];
   if (u.scheme !== 'ws' && u.scheme !== 'wss') {
-    out.push(`Telefon broker'a WebSocket ile bağlanır: adres ${u.scheme}:// değil wss:// (veya yerel ağda ws://) ile başlamalı.`);
+    out.push(`Uygulama broker'a WebSocket ile bağlanır: adres ${u.scheme}:// değil wss:// (veya yerel ağda ws://) ile başlamalı.`);
   }
   if (!u.host || u.host.includes(EMQX_PLACEHOLDER.toLowerCase())) {
     out.push("Adresteki ADRES kısmına EMQX konsolundaki Overview › Address değerini yazın.");

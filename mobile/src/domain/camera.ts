@@ -28,7 +28,7 @@ export function cameraChecks(i: CameraCheckInput): CameraCheck[] {
   const sim = i.source === 'simulation';
   const broker: CameraCheck =
     i.connection === 'online'
-      ? { id: 'broker', title: 'Broker bağlantısı', state: 'ok', detail: sim ? 'Simülasyon (telefon içi)' : i.brokerHost }
+      ? { id: 'broker', title: 'Broker bağlantısı', state: 'ok', detail: sim ? 'Simülasyon (cihaz içi)' : i.brokerHost }
       : i.connection === 'connecting' || i.connection === 'reconnecting'
         ? { id: 'broker', title: 'Broker bağlantısı', state: 'wait', detail: `${i.brokerHost} adresine bağlanılıyor…` }
         : {
@@ -36,7 +36,7 @@ export function cameraChecks(i: CameraCheckInput): CameraCheck[] {
             title: 'Broker bağlantısı',
             state: 'fail',
             detail:
-              'Broker\'a bağlanılamadı. Ayarlar › MQTT broker adresini kontrol edin; yerel broker kullanıyorsanız telefon ve bilgisayar aynı Wi-Fi ağında olmalı.',
+              'Broker\'a bağlanılamadı. Ayarlar › MQTT broker adresini kontrol edin; yerel broker kullanıyorsanız bu cihaz ve sınıftaki bilgisayar aynı ağda olmalı.',
           };
 
   const brokerOk = broker.state === 'ok';

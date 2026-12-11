@@ -7,6 +7,7 @@ import { ConnectionBadge } from '~/components/ui';
 import { refreshEvaluation, startRuntime, stopRuntime } from '~/services/runtime';
 import { useSettings } from '~/store/settings';
 import { Alerts } from '~/views/Alerts';
+import { Camera } from '~/views/Camera';
 import { Classroom } from '~/views/Classroom';
 import { Dashboard } from '~/views/Dashboard';
 import { Flow } from '~/views/Flow';
@@ -16,6 +17,7 @@ import { Trends } from '~/views/Trends';
 
 const ROUTES = [
   { path: 'panel', label: 'Panel', icon: 'view-dashboard-outline' },
+  { path: 'kamera', label: 'Kişi sayımı', icon: 'cctv' },
   { path: 'grafikler', label: 'Grafikler', icon: 'chart-line' },
   { path: 'akis', label: 'Veri akışı', icon: 'transit-connection-variant' },
   { path: 'uyarilar', label: 'Uyarılar', icon: 'bell-outline' },
@@ -61,7 +63,7 @@ function useThemeAttribute() {
     const apply = () => {
       const resolved = theme === 'system' ? (media.matches ? 'light' : 'dark') : theme;
       root.dataset.theme = resolved;
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#EBF0ED' : '#18231F');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#F2F5F3' : '#18231F');
     };
     apply();
     media.addEventListener('change', apply);
@@ -87,7 +89,9 @@ export function App() {
   if (path === 'sinif') return <Classroom />;
 
   const view =
-    path === 'grafikler' ? (
+    path === 'kamera' ? (
+      <Camera />
+    ) : path === 'grafikler' ? (
       <Trends />
     ) : path === 'olcum' ? (
       <MetricDetail metricKey={param} />
@@ -120,7 +124,7 @@ export function App() {
               {r.path === 'uyarilar' && unread > 0 ? <span className="badge">{unread > 9 ? '9+' : unread}</span> : null}
             </a>
           ))}
-          <a href="#/sinif" className="nav-item">
+          <a href="#/sinif" className="nav-item nav-extra">
             <Icon name="projector-screen-outline" size={20} />
             <span className="nav-label">Sınıf ekranı</span>
           </a>
@@ -133,7 +137,7 @@ export function App() {
             title={theme === 'system' ? 'Tema sistem ayarını izliyor' : undefined}
           >
             <Icon name={isDark ? 'weather-sunny' : 'weather-night'} size={16} />
-            {isDark ? 'Açık tema' : 'Koyu tema'}
+            {isDark ? 'Aydınlık tema' : 'Koyu tema'}
           </button>
         </div>
       </aside>

@@ -45,7 +45,8 @@ export const useSettings = create<SettingsState>()(
       thresholds: DEFAULT_THRESHOLDS,
       // Tarayıcı bildirimi kullanıcı izni gerektirdiği için kullanıcı açana kadar kapalıdır.
       notifications: false,
-      theme: 'system',
+      // Varsayılan aydınlık tema (sınıf ve ofis ortamında projeksiyonda da okunaklı).
+      theme: 'light',
       setSource: (source) => set({ source }),
       setMqtt: (m) => set((s) => ({ mqtt: { ...s.mqtt, ...m } })),
       setRoomName: (roomName) => set({ roomName }),
@@ -56,11 +57,15 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'aeroclass.web.settings',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       partialize: ({ source, mqtt, roomName, thresholds, notifications, theme }) => ({ source, mqtt, roomName, thresholds, notifications, theme }),
       // v1'de ders programı alanları vardı; bunlar atılır, diğer ayarlar korunur.
-      migrate: (persisted) => persisted as SettingsState,
+      // v3: varsayılan tema "sistem" yerine aydınlık oldu; eski varsayılanı taşıyanlar aydınlığa geçer.
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<SettingsState>;
+        return (version < 3 && (p.theme === undefined || p.theme === 'system') ? { ...p, theme: 'light' } : p) as SettingsState;
+      },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;
         return {

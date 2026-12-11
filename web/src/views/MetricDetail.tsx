@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { formatValue, metricGuides, METRICS } from '@/domain/metrics';
 import type { MetricKey } from '@/domain/types';
 import { RANGES, useSeries, type RangeKey } from '@/hooks/useSeries';
+import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
 import { clock } from '@/utils/format';
 
@@ -18,9 +19,9 @@ export function MetricDetail({ metricKey }: { metricKey?: string }) {
   const [range, setRange] = useState<RangeKey>('30m');
   const thresholds = useSettings((s) => s.thresholds);
   const t = useLive((s) => s.telemetry);
-  const o = useLive((s) => s.occupancy);
+  const people = useOccupancy().people;
   const severity = useLive((s) => s.evaluation?.metric[metric]);
-  const value = metric === 'people' ? o?.count : t?.[metric];
+  const value = metric === 'people' ? people : t?.[metric];
   const { points } = useSeries(metric, range);
   const recent = points.slice(-8).reverse();
 

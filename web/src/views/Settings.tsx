@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { brokerWarnings, EMQX_PLACEHOLDER } from '@/domain/broker';
 import { CONTRACT_VERSION, topics } from '@/domain/schema';
 import { THRESHOLD_FIELDS } from '@/domain/thresholds';
 import type { MqttConfig } from '@/services/datasource/types';
@@ -10,11 +11,16 @@ import { num } from '@/utils/format';
 import { Icon } from '~/components/Icon';
 import { connectionColor, connectionLabel, Section, Segmented } from '~/components/ui';
 import { currentScenario, requestNotificationPermission, setScenario } from '~/services/runtime';
-import { DEFAULT_MQTT, useSettings } from '~/store/settings';
+import { useSettings } from '~/store/settings';
 
+/** Mobil uygulamadaki ön ayarlarla aynı. */
 const PRESETS: { label: string; url: string; hint: string }[] = [
-  { label: 'HiveMQ (internet)', url: DEFAULT_MQTT.url, hint: 'Kurulum gerektirmez; bilgisayar ve ESP32 internete bağlı olmalı.' },
-  { label: 'Yerel Mosquitto', url: 'ws://localhost:9001', hint: 'Bu bilgisayarda çalışan broker. Başka bilgisayardaysa onun IP adresini yazın.' },
+  {
+    label: 'EMQX Cloud',
+    url: `wss://${EMQX_PLACEHOLDER}:8084/mqtt`,
+    hint: 'Bulut broker; her yerden erişilir. Adresi konsoldan yazın, kullanıcı adı ve şifre zorunlu.',
+  },
+  { label: 'Yerel Mosquitto', url: 'ws://localhost:9001', hint: 'Sınıftaki bilgisayarda çalışır. Başka bilgisayardaysa onun IP adresini yazın.' },
 ];
 
 function Stepper({ label, value, unit, step, min, max, onChange }: { label: string; value: number; unit: string; step: number; min: number; max: number; onChange: (v: number) => void }) {
@@ -69,6 +75,7 @@ export function Settings() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(s.mqtt);
   const tp = topics(draft.prefix || 'aeroclass', draft.roomId || 'sinif-101');
   const insecureWs = location.protocol === 'https:' && draft.url.startsWith('ws://');
+  const warnings = brokerWarnings(draft);
 
   return (
     <div className="page">
@@ -136,6 +143,7 @@ export function Settings() {
                   key={p.label}
                   className="card"
                   onClick={() => setDraft((d) => ({ ...d, url: p.url }))}
+                  aria-pressed={draft.url === p.url}
                   style={{ padding: 12, textAlign: 'left', borderColor: draft.url === p.url ? 'var(--accent)' : undefined }}
                 >
                   <div className="t-small strong">{p.label}</div>
@@ -144,7 +152,7 @@ export function Settings() {
               ))}
             </div>
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <Field label="Broker adresi" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value.trim() })} placeholder="wss://broker.hivemq.com:8884/mqtt" />
+              <Field label="Broker adresi" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value.trim() })} placeholder="wss://adres.emqxsl.com:8084/mqtt" />
               {insecureWs ? (
                 <span className="t-micro" style={{ color: 'var(--serious)' }}>
                   Sayfa https üzerinden açıldığı için tarayıcı şifresiz ws:// bağlantısını engelleyebilir. Paneli http ile açın ya da wss:// kullanın.
@@ -153,9 +161,26 @@ export function Settings() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <Field label="Konu öneki" value={draft.prefix} onChange={(e) => setDraft({ ...draft, prefix: e.target.value.trim() })} />
                 <Field label="Sınıf kimliği" value={draft.roomId} onChange={(e) => setDraft({ ...draft, roomId: e.target.value.trim() })} />
-                <Field label="Kullanıcı adı (isteğe bağlı)" value={draft.username ?? ''} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />
-                <Field label="Şifre (isteğe bağlı)" type="password" value={draft.password ?? ''} onChange={(e) => setDraft({ ...draft, password: e.target.value })} />
+                <Field label="Kullanıcı adı (EMQX Cloud'da zorunlu)" value={draft.username ?? ''} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />
+                <Field
+                  label="Şifre (EMQX Cloud'da zorunlu)"
+                  type="password"
+                  autoComplete="new-password"
+                  hint="Yalnızca bu tarayıcıda saklanır. Ortak kullanılan bilgisayarda kaydetmeyin."
+                  value={draft.password ?? ''}
+                  onChange={(e) => setDraft({ ...draft, password: e.target.value })}
+                />
               </div>
+              {warnings.length ? (
+                <div className="note warn" role="alert" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                  {warnings.map((w) => (
+                    <div key={w} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                      <Icon name="alert-circle-outline" size={16} color="var(--warning)" style={{ marginTop: 1 }} />
+                      <span className="t-small">{w}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <div style={{ background: 'var(--raised)', borderRadius: 10, padding: 12 }}>
                 <div className="t-micro dim">Dinlenen başlıklar</div>
                 <div className="mono" style={{ lineHeight: 1.6 }}>
@@ -166,9 +191,9 @@ export function Settings() {
                   {tp.status}
                 </div>
                 <div className="t-micro dim" style={{ marginTop: 6 }}>
-                  Fan komutları
+                  Gönderilen komutlar (sayımı duraklat / sürdür)
                 </div>
-                <div className="mono">{tp.fanCommand}</div>
+                <div className="mono">{tp.visionCommand}</div>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {dirty ? (
@@ -248,9 +273,9 @@ export function Settings() {
               value={s.theme}
               onChange={s.setTheme}
               options={[
-                { value: 'system', label: 'Sistem' },
+                { value: 'light', label: 'Aydınlık' },
                 { value: 'dark', label: 'Koyu' },
-                { value: 'light', label: 'Açık' },
+                { value: 'system', label: 'Sistem' },
               ]}
             />
           </Section>
@@ -259,11 +284,12 @@ export function Settings() {
             <div className="card">
               <div className="strong">AeroClass web paneli</div>
               <div className="t-small dim" style={{ marginBottom: 6 }}>
-                Akıllı sınıf ve ofis ortam izleme sistemi. ESP32 sensör düğümü, kamera ile kişi sayımı ve MQTT üzerinden gerçek zamanlı izleme.
+                Akıllı sınıf ortam izleme sistemi. ESP32 sensör düğümü (ışık, ses, sıcaklık, nem, hava kalitesi, pencere), kamera ile anonim kişi
+                sayımı ve MQTT üzerinden gerçek zamanlı izleme.
               </div>
-              <AboutRow label="Sürüm" value="1.0.0" />
+              <AboutRow label="Sürüm" value={__APP_VERSION__} />
               <AboutRow label="Veri sözleşmesi" value={`v${CONTRACT_VERSION}`} />
-              <AboutRow label="Geliştiren" value="Emine KOCA" />
+              <AboutRow label="Web paneli" value="Emine KOCA" />
             </div>
           </Section>
         </div>

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { formatValue, METRIC_ORDER, metricGuides, METRICS } from '@/domain/metrics';
 import type { MetricKey } from '@/domain/types';
 import { RANGES, useSeries, type RangeKey } from '@/hooks/useSeries';
+import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
 
 import { Icon } from '~/components/Icon';
@@ -16,9 +17,9 @@ export function MetricChart({ metric, range, height = 180, link = true }: { metr
   const thresholds = useSettings((s) => s.thresholds);
   const severity = useLive((s) => s.evaluation?.metric[metric]);
   const t = useLive((s) => s.telemetry);
-  const o = useLive((s) => s.occupancy);
+  const people = useOccupancy().people;
   const { points, ms, stats } = useSeries(metric, range);
-  const value = metric === 'people' ? o?.count : t?.[metric];
+  const value = metric === 'people' ? people : t?.[metric];
   const fmt = (v: number) => formatValue(metric, v);
 
   return (

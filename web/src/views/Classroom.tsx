@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { scoreSeverity } from '@/domain/evaluate';
 import { formatValue, METRICS } from '@/domain/metrics';
 import type { MetricKey } from '@/domain/types';
+import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
 import { useNow } from '@/hooks/useNow';
+import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
 import { clock } from '@/utils/format';
 
@@ -21,7 +23,7 @@ export function Classroom() {
   const now = useNow(1000);
   const roomName = useSettings((s) => s.roomName);
   const t = useLive((s) => s.telemetry);
-  const o = useLive((s) => s.occupancy);
+  const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
   const [full, setFull] = useState(!!document.fullscreenElement);
 
@@ -31,7 +33,7 @@ export function Classroom() {
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
 
-  const values: Partial<Record<MetricKey, number>> = { co2: t?.co2, temp: t?.temp, noise: t?.noise, hum: t?.hum, lux: t?.lux, people: o?.count };
+  const values: Partial<Record<MetricKey, number>> = { co2: t?.co2, temp: t?.temp, noise: t?.noise, hum: t?.hum, lux: t?.lux, people: occ.people };
   const advice = (ev?.advice ?? []).slice(0, 3);
   const scoreColor = ev?.score != null ? `var(--${scoreSeverity(ev.score)})` : 'var(--text-faint)';
 
@@ -98,6 +100,11 @@ export function Classroom() {
                     {m.unit}
                   </span>
                 </span>
+                {k === 'people' && occ.state !== 'live' && occ.state !== 'waiting' ? (
+                  <span className="dim" style={{ fontSize: 18 }}>
+                    {OCCUPANCY_STATE_TEXT[occ.state]}
+                  </span>
+                ) : null}
               </div>
             );
           })}

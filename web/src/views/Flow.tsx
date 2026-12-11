@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 
+import { hostOf } from '@/domain/camera';
 import type { Channel, FlowMessage } from '@/domain/types';
 import { useNow } from '@/hooks/useNow';
 import { useLive, type ChannelStats } from '@/store/live';
@@ -39,24 +40,20 @@ const CHAINS: Record<'telemetry' | 'occupancy' | 'command', Pt[]> = {
     [360, 119],
     [360, 186],
   ],
+  // Panelden görüntü işleme servisine giden komut (sayımı duraklat / sürdür)
   command: [
     [390, 186],
     [390, 119],
-    [260, 105],
-    [210, 160],
+    [460, 105],
+    [510, 160],
   ],
 };
 
 const CHANNEL_LABEL: Record<Channel, string> = { telemetry: 'Sensör', occupancy: 'Kişi sayımı', status: 'Cihaz durumu', command: 'Komut' };
-const CHANNEL_ICON: Record<Channel, string> = { telemetry: 'chip', occupancy: 'cctv', status: 'lan-connect', command: 'fan' };
+const CHANNEL_ICON: Record<Channel, string> = { telemetry: 'chip', occupancy: 'cctv', status: 'lan-connect', command: 'console-line' };
 
 const rate = (s: ChannelStats, now: number) => s.recent.filter((t) => now - t < 10_000).length / 10;
 const pathOf = (pts: Pt[]) => pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join('');
-
-function hostOf(url: string) {
-  const m = /^\w+:\/\/([^/:]+)(?::(\d+))?/.exec(url);
-  return m ? `${m[1]}${m[2] ? `:${m[2]}` : ''}` : url;
-}
 
 /** Her yeni mesajda zincir boyunca bir kez akan nokta. */
 function Packet({ chain, trigger, color }: { chain: Pt[]; trigger: number; color: string }) {
@@ -84,6 +81,9 @@ function FlowDiagram() {
   const url = useSettings((s) => s.mqtt.url);
   const espOn = !!nodes.esp32?.online;
   const visOn = !!nodes.vision?.online;
+  // Kamera durumu servisten gelir; eski servis sürümleri bu alanı göndermez (o zaman nötr gösterilir).
+  const cam = visOn ? nodes.vision?.camera : undefined;
+  const camOn = cam === undefined ? undefined : cam === 'ok';
   const tele = stats.telemetry;
   const occ = stats.occupancy;
   const cmd = stats.command;
@@ -115,7 +115,7 @@ function FlowDiagram() {
         viewBox={`0 0 ${VB_W} ${VB_H}`}
         width="100%"
         role="img"
-        aria-label={`Veri akışı. ESP32 ${espOn ? 'çevrimiçi' : 'çevrimdışı'}, görüntü işleme ${visOn ? 'çevrimiçi' : 'çevrimdışı'}, broker ${connection === 'online' ? 'bağlı' : 'bağlı değil'}.`}
+        aria-label={`Veri akışı. ESP32 ${espOn ? 'çevrimiçi' : 'çevrimdışı'}, görüntü işleme ${visOn ? 'çevrimiçi' : 'çevrimdışı'}${camOn === false ? ', kamera görüntüsü yok' : ''}, broker ${connection === 'online' ? 'bağlı' : 'bağlı değil'}.`}
         style={{ display: 'block' }}
       >
         {edge(CHAINS.telemetry.slice(0, 2))}
@@ -125,10 +125,21 @@ function FlowDiagram() {
         {edge(CHAINS.occupancy.slice(2, 4))}
         {edge(CHAINS.command.slice(0, 2), true, 'var(--accent)')}
         {edge(CHAINS.command.slice(2, 4), true, 'var(--accent)')}
-        {box('sensors', 'Sensörler', '7 sensör: hava, ses, ışık, kapı')}
-        {box('camera', 'Tapo C200 kamera', 'RTSP görüntü akışı')}
+        {box('sensors', 'Sensörler', '6 ölçüm: hava, ses, ışık, pencere')}
+        {box('camera', 'Tapo C200 kamera', cam === 'no_signal' ? 'Görüntü gelmiyor' : cam === 'connecting' ? 'Bağlanılıyor…' : 'RTSP görüntü akışı', camOn)}
         {box('esp32', 'ESP32', espOn ? `${num(rate(tele, now), 1)} mesaj/sn, ${ago(tele.lastTs, now)}` : 'Veri yok', espOn)}
-        {box('vision', 'Kişi sayımı (YOLO)', visOn ? `${occupancy?.fps ? `${num(occupancy.fps, 1)} kare/sn, ` : ''}${ago(occ.lastTs, now)}` : 'Veri yok', visOn)}
+        {box(
+          'vision',
+          'Kişi sayımı (YOLO)',
+          !visOn
+            ? 'Veri yok'
+            : nodes.vision?.paused
+              ? 'Duraklatıldı (panelden)'
+              : camOn === false
+                ? 'Çalışıyor, kamera bekleniyor'
+                : `${occupancy?.fps ? `${num(occupancy.fps, 1)} kare/sn, ` : ''}${ago(occ.lastTs, now)}`,
+          visOn,
+        )}
         {box('broker', 'MQTT broker', source === 'simulation' ? 'Simülasyon (tarayıcı içi)' : hostOf(url), connection === 'online')}
         {box('app', 'AeroClass web paneli', `${num(tele.count + occ.count + stats.status.count)} mesaj alındı, ${num(cmd.count)} komut`)}
         <Packet chain={CHAINS.telemetry} trigger={tele.count} color="var(--chalk)" />

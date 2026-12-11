@@ -36,7 +36,7 @@ describe('cameraChecks', () => {
   it('broker yoksa sonraki adımlar devre dışı, sorun broker olarak gösterilir', () => {
     const c = cameraChecks(input({ connection: 'error' }));
     assert.deepEqual(c.map((x) => x.state), ['fail', 'off', 'off', 'off']);
-    assert.match(c[0]!.detail, /aynı Wi-Fi/);
+    assert.match(c[0]!.detail, /aynı ağda/);
   });
 
   it('servisten hiç haber yoksa kullanıcıya servisi MQTT açık başlatması söylenir', () => {
@@ -65,7 +65,7 @@ describe('cameraChecks', () => {
     assert.equal(states(input({ o: { ...occ, ts: NOW - 60_000 } }))[3], 'fail');
   });
 
-  it('simülasyonda broker adımı telefon içi olarak açıklanır', () => {
+  it('simülasyonda broker adımı cihaz içi olarak açıklanır', () => {
     assert.match(cameraChecks(input({ source: 'simulation' }))[0]!.detail, /Simülasyon/);
   });
 });

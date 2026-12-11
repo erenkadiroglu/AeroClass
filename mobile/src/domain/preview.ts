@@ -57,7 +57,7 @@ export function previewErrorText(host: string, status?: number): string {
   if (status === 403) return 'Erişim anahtarı geçersiz. Sayım servisi yeniden başlatılmış olabilir; birkaç saniye sonra tekrar deneyin.';
   if (status === 503) return 'Aynı anda çok fazla kişi izliyor (en fazla 3). Başka bir cihazda görüntüyü kapatıp tekrar deneyin.';
   return (
-    `Görüntüye ulaşılamadı (${host}). Telefon, sınıftaki bilgisayarla aynı Wi-Fi ağında olmalı; mobil veriyle ` +
+    `Görüntüye ulaşılamadı (${host}). Bu cihaz, sınıftaki bilgisayarla aynı Wi-Fi ağında olmalı; mobil veriyle ` +
     'görüntü açılmaz (gizlilik gereği yalnızca yerel ağ). Bilgisayarda Windows Güvenlik Duvarı Python\'a izin vermeli.'
   );
 }
