@@ -53,6 +53,23 @@ jobs:
           cp include/config.example.h include/config.h
           pio run
 
+  web:
+    name: Web paneli
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Tip denetimi ve derleme
+        run: npm run build
+
   vision:
     name: Kişi sayım servisi
     runs-on: ubuntu-latest

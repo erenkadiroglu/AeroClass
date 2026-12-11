@@ -54,7 +54,9 @@ flowchart LR
   E -- MQTT --> B[(Broker)]
   V -- MQTT --> B
   B -- MQTT / WebSocket --> A[AeroClass<br/>Android]
+  B -- MQTT / WebSocket --> W[AeroClass<br/>Web paneli]
   A -- fan komutu --> B
+  W -- fan komutu --> B
 ```
 
 Bileşenler yalnızca [MQTT veri sözleşmesi](docs/MQTT_SOZLESMESI.md) üzerinden haberleşir. Ayrıntılar:
@@ -65,6 +67,7 @@ Bileşenler yalnızca [MQTT veri sözleşmesi](docs/MQTT_SOZLESMESI.md) üzerind
 | Klasör | İçerik |
 | --- | --- |
 | [`mobile/`](mobile) | Mobil uygulama — React Native, Expo, TypeScript |
+| [`web/`](web) | Web paneli (öğretmen bilgisayarı, projeksiyon) — React, Vite; `app/src` katmanlarını paylaşır |
 | [`firmware/esp32-sensor-node/`](firmware/esp32-sensor-node) | ESP32 firmware — PlatformIO, Arduino |
 | [`vision/`](vision) | Kişi sayım servisi — Python, YOLO, OpenCV |
 | [`infra/mosquitto/`](infra/mosquitto) | Yerel MQTT broker (Docker) |
@@ -86,6 +89,16 @@ npx expo start          # Expo Go ile telefonda açın
 npm run typecheck
 npm test
 ```
+
+### Web paneli
+
+```bash
+cd web
+npm install
+npm run dev             # http://localhost:5173
+```
+
+Mobil uygulamanın masaüstü karşılığı ve projeksiyon için sınıf ekranı; ayrıntılar: [web/README.md](web/README.md).
 
 ### Donanımsız canlı mod denemesi
 

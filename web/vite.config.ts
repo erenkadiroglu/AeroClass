@@ -1,0 +1,34 @@
+import react from '@vitejs/plugin-react';
+import { fileURLToPath, URL } from 'node:url';
+import { defineConfig } from 'vite';
+
+/**
+ * Web paneli, mobil uygulamanın platformdan bağımsız katmanlarını (domain, simülasyon, MQTT veri kaynağı,
+ * canlı durum deposu) doğrudan `../app/src` içinden kullanır. Böylece iki istemci aynı veri sözleşmesini
+ * ve aynı değerlendirme kurallarını paylaşır.
+ */
+const appSrc = fileURLToPath(new URL('../app/src', import.meta.url));
+const webSrc = fileURLToPath(new URL('./src', import.meta.url));
+
+export default defineConfig({
+  plugins: [react()],
+  // `../app/src` dosyaları için de bu yapılandırma kullanılsın; aksi halde Vite mobilin Expo'ya bağlı
+  // tsconfig'ini okumaya çalışır (app/node_modules kurulu değilse derleme durur).
+  tsconfig: './tsconfig.json',
+  resolve: {
+    alias: [
+      { find: /^@\//, replacement: `${appSrc}/` },
+      { find: /^~\//, replacement: `${webSrc}/` },
+    ],
+    // `../app/src` içindeki dosyalar da bağımlılıkları web'in node_modules klasöründen alsın.
+    dedupe: ['react', 'react-dom', 'zustand', 'zod', 'mqtt'],
+  },
+  server: {
+    host: true,
+    port: 5173,
+    fs: { allow: ['..'] },
+  },
+  preview: { host: true, port: 4173 },
+  // Paketin büyük kısmı mqtt.js; panel tek sayfa olduğu için bölmeye gerek yok.
+  build: { chunkSizeWarningLimit: 900 },
+});
