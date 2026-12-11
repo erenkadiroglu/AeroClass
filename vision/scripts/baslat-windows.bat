@@ -1,7 +1,7 @@
 @echo off
 rem AeroClass kişi sayım servisi - Windows başlatıcı
 rem Çökerse 5 sn sonra kendiliğinden yeniden başlar. Kapatmak için pencereyi kapatın.
-rem Bilgisayar açılınca otomatik başlatmak için: Win+R > shell:startup > bu dosyanın kısayolunu oraya koyun.
+rem Bilgisayar açılınca otomatik başlatmak için: otomatik-baslat-ac.bat (kapatmak için otomatik-baslat-kapat.bat).
 chcp 65001 >nul
 cd /d "%~dp0.."
 if not exist ".venv\Scripts\python.exe" (

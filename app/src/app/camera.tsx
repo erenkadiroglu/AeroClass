@@ -2,10 +2,12 @@ import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
+import { CameraPreview } from '@/components/CameraPreview';
 import { Icon } from '@/components/Icon';
 import { Txt } from '@/components/Txt';
 import { cameraChecks, hostOf, type CheckState } from '@/domain/camera';
-import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
+import { OCCUPANCY_STATE_TEXT, occupancyAgeMs, occupancyFreshness } from '@/domain/occupancy';
+import { previewAvailability } from '@/domain/preview';
 import { topics } from '@/domain/schema';
 import type { Severity } from '@/domain/types';
 import { useNow } from '@/hooks/useNow';
@@ -75,6 +77,8 @@ export default function CameraScreen() {
   // Gönderilen ama servisin henüz onaylamadığı tercih (true = duraklat)
   const [pending, setPending] = useState<{ paused: boolean; at: number }>();
   const [error, setError] = useState<string>();
+  // Canlı görüntü yalnızca kullanıcı açınca bağlanır (pil, işlemci ve gizlilik için); ekrandan çıkınca kapanır.
+  const [previewOpen, setPreviewOpen] = useState(false);
   const servicePaused = !!vision?.paused;
 
   useEffect(() => {
@@ -93,14 +97,21 @@ export default function CameraScreen() {
 
   const o = occ.occupancy;
   const live = occ.state === 'live';
+  const freshness = o ? occupancyFreshness(o, now, ago) : '';
   const checks = cameraChecks({
     source,
     connection,
     brokerHost: hostOf(mqtt.url),
     vision,
     view: occ,
-    lastAgeS: o ? (now - o.ts) / 1000 : undefined,
+    lastAgeS: o ? occupancyAgeMs(o, now) / 1000 : undefined,
   });
+  const preview = previewAvailability({ source, connection, vision, view: occ });
+  const previewReady = preview.kind === 'ready';
+  // Sayım duraklatılınca ya da servis kapanınca açık görüntü de kapanır.
+  useEffect(() => {
+    if (!previewReady) setPreviewOpen(false);
+  }, [previewReady]);
   const firstProblem = checks.find((x) => x.state === 'fail');
 
   const shownPaused = pending ? pending.paused : servicePaused;
@@ -139,9 +150,10 @@ export default function CameraScreen() {
           <Txt variant="smallStrong" color={stateColor}>
             {OCCUPANCY_STATE_TEXT[occ.state]}
           </Txt>
-          {o && occ.state !== 'paused' ? (
+          {/* "Canlı" zaten yazıyorsa tekrarlama; yalnızca son veri gecikince "12 sn önce" göster */}
+          {o && occ.state !== 'paused' && !(live && freshness === 'canlı') ? (
             <Txt variant="small" tone="faint" style={{ marginLeft: 'auto' }}>
-              {ago(o.ts, now)}
+              {freshness}
             </Txt>
           ) : null}
         </View>
@@ -159,7 +171,7 @@ export default function CameraScreen() {
         </View>
         <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>
           {live
-            ? `Doluluk %${num(fill * 100)} · son 10 saniyenin ortanca değeri`
+            ? `Doluluk %${num(fill * 100)} · anlık; tek karelik titremeler süzülür`
             : occ.state === 'paused'
               ? 'Kamera görüntüsü işlenmiyor, kişi sayısı gönderilmiyor. Açmak için aşağıdaki anahtarı kullanın.'
               : firstProblem
@@ -174,6 +186,56 @@ export default function CameraScreen() {
             </Txt>
           </View>
         ) : null}
+      </Card>
+
+      {/* Canlı görüntü (yalnızca yerel ağ) */}
+      <Txt variant="heading" style={styles.h}>
+        Canlı görüntü
+      </Txt>
+      <Card>
+        {preview.kind !== 'ready' ? (
+          <View style={styles.previewNote}>
+            <Icon name={preview.kind === 'paused' ? 'pause-circle-outline' : 'cctv-off'} size={22} color={c.textDim} />
+            <Txt variant="small" tone="dim" style={{ flex: 1 }}>
+              {preview.reason}
+            </Txt>
+          </View>
+        ) : previewOpen ? (
+          <View style={{ gap: space.md }}>
+            <CameraPreview viewUrl={preview.viewUrl} host={preview.host} />
+            <View style={styles.previewBar}>
+              <Txt variant="micro" tone="faint" style={{ flex: 1 }}>
+                Yerel ağdan doğrudan · {preview.host} · kaydedilmez
+              </Txt>
+              <Pressable
+                onPress={() => setPreviewOpen(false)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.smallBtn, { borderColor: c.line, opacity: pressed ? 0.7 : 1 }]}
+              >
+                <Icon name="close" size={16} color={c.text} />
+                <Txt variant="smallStrong">Kapat</Txt>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View style={{ gap: space.md }}>
+            <Pressable
+              onPress={() => setPreviewOpen(true)}
+              accessibilityRole="button"
+              accessibilityHint="Sınıftaki kameranın görüntüsünü kişi kutularıyla birlikte gösterir"
+              style={({ pressed }) => [styles.openBtn, { backgroundColor: c.accent, opacity: pressed ? 0.8 : 1 }]}
+            >
+              <Icon name="cctv" size={20} color={c.bg} />
+              <Txt variant="bodyStrong" color={c.bg}>
+                Canlı görüntüyü aç
+              </Txt>
+            </Pressable>
+            <Txt variant="small" tone="dim">
+              Kamera görüntüsü, modelin bulduğu kişiler kutu içinde olacak şekilde gösterilir. Görüntü buluta gitmez;
+              telefon sınıftaki bilgisayarla aynı Wi-Fi ağındayken açılır.
+            </Txt>
+          </View>
+        )}
       </Card>
 
       {/* Kontrol */}
@@ -272,9 +334,9 @@ export default function CameraScreen() {
         <View style={{ flex: 1, gap: 4 }}>
           <Txt variant="smallStrong">Gizlilik</Txt>
           <Txt variant="small" tone="dim">
-            Kamera görüntüsü telefona gönderilmez ve kaydedilmez. Görüntü sınıftaki bilgisayarda anlık işlenir, ağa yalnızca
-            anonim kişi sayısı çıkar. Bu yüzden uygulamada canlı görüntü yoktur; kamera ayarı için bilgisayardaki önizleme
-            kullanılır.
+            Kamera görüntüsü buluta (broker'a) hiç gönderilmez ve hiçbir yerde kaydedilmez. Görüntü sınıftaki bilgisayarda
+            anlık işlenir; internete yalnızca anonim kişi sayısı çıkar. Canlı görüntü yalnızca okulun yerel ağında, erişim
+            anahtarıyla ve siz açtığınızda gösterilir. Sayımı duraklatmak görüntüyü de kapatır.
           </Txt>
         </View>
       </View>
@@ -296,5 +358,9 @@ const styles = StyleSheet.create({
   table: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   tr: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm },
   link: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, minHeight: 48, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
+  previewNote: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  previewBar: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  openBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, minHeight: 48, borderRadius: radius.md },
+  smallBtn: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, minHeight: 36, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth },
   privacy: { flexDirection: 'row', gap: space.md, marginTop: space.xl, padding: space.lg, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth },
 });

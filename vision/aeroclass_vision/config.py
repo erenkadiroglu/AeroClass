@@ -30,15 +30,23 @@ class Config:
     imgsz: int = 960
     device: str = ""  # "" = otomatik (CPU / CUDA), "cpu", "0" …
     confidence: float = 0.40
-    target_fps: float = 2.0
-    interval: float = 2.0
-    smoothing_s: float = 10.0
+    target_fps: float = 4.0
+    # Sayı değişince hemen yayımlanır; değişmezse en geç bu kadar saniyede bir ("hâlâ buradayım").
+    interval: float = 5.0
+    # Kısa süreli titremeyi (bir karede görünmeyen kişi) süzmek için son kaç saniyenin medyanı alınır.
+    smoothing_s: float = 1.5
     stale_after_s: float = 5.0
     open_timeout_s: float = 8.0
     read_timeout_s: float = 5.0
     roi: list[Point] = field(default_factory=list)
     show: bool = False
     mqtt_enabled: bool = True
+    # Yerel ağ önizlemesi (uygulamadaki canlı görüntü). 0 = kapalı.
+    preview_port: int = 8090
+    preview_token: str = ""
+    preview_url: str = ""  # "" = bilgisayarın yerel IP'si otomatik bulunur
+    preview_fps: float = 10.0
+    preview_blur_faces: bool = False
 
     @property
     def base(self) -> str:
@@ -110,7 +118,16 @@ def load_config(argv: list[str] | None = None) -> Config:
         ap.error("Görüntü kaynağı yok: .env içinde RTSP_URL tanımlayın ya da --source verin")
 
     if os.getenv("SMOOTHING_WINDOW") and not os.getenv("SMOOTHING_SECONDS"):
-        log.warning("SMOOTHING_WINDOW artık kullanılmıyor; yerine SMOOTHING_SECONDS (varsayılan 10) kullanın")
+        log.warning("SMOOTHING_WINDOW artık kullanılmıyor; yerine SMOOTHING_SECONDS (varsayılan 1.5) kullanın")
+    smoothing_s = _float("SMOOTHING_SECONDS", 1.5, 0.3)
+    if smoothing_s > 5:
+        log.warning(
+            "SMOOTHING_SECONDS=%s: kişi sayısı uygulamada ~%.0f sn gecikmeyle değişir. Anlık güncelleme için 1.5 önerilir.",
+            f"{smoothing_s:g}", smoothing_s / 2,
+        )  # fmt: skip
+    preview_port = int(_float("PREVIEW_PORT", 8090, 0))
+    if preview_port > 65535:
+        raise SystemExit(f"PREVIEW_PORT 0–65535 arasında olmalı, okunan değer: {preview_port}")
 
     try:
         roi = parse_roi(_env("ROI", ""))
@@ -125,13 +142,18 @@ def load_config(argv: list[str] | None = None) -> Config:
         imgsz=args.imgsz,
         device=_env("DEVICE", ""),
         confidence=_float("CONFIDENCE", 0.40, 0.01),
-        target_fps=_float("TARGET_FPS", 2.0, 0.1),
-        interval=_float("PUBLISH_INTERVAL", 2.0, 0.5),
-        smoothing_s=_float("SMOOTHING_SECONDS", 10.0, 1.0),
+        target_fps=_float("TARGET_FPS", 4.0, 0.1),
+        interval=_float("PUBLISH_INTERVAL", 5.0, 0.5),
+        smoothing_s=smoothing_s,
         stale_after_s=_float("STALE_AFTER", 5.0, 1.0),
         open_timeout_s=_float("OPEN_TIMEOUT", 8.0, 1.0),
         read_timeout_s=_float("READ_TIMEOUT", 5.0, 1.0),
         roi=roi,
         show=args.show,
         mqtt_enabled=not args.no_mqtt,
+        preview_port=preview_port,
+        preview_token=_env("PREVIEW_TOKEN", ""),
+        preview_url=_env("PREVIEW_URL", "").rstrip("/"),
+        preview_fps=_float("PREVIEW_FPS", 10.0, 1.0),
+        preview_blur_faces=_env("PREVIEW_BLUR_FACES", "0") == "1",
     )

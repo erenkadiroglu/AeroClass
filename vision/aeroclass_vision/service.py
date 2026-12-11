@@ -6,7 +6,6 @@ import logging
 import signal
 import threading
 import time
-from dataclasses import dataclass, field
 
 from .capture import FrameSource
 from .config import Config, load_config
@@ -23,6 +22,13 @@ from .counting import (
 )
 from .detector import PersonDetector
 from .mqtt_link import MqttLink
+from .render import PAUSED_LINES, annotate, fit_scale, message_frame
+from .stream import PreviewServer, Snapshot, SnapshotBox, new_token, preview_info
+
+__all__ = ["Snapshot", "count_loop", "main", "run"]
+
+# Işık (gece görüşü) bayrağı kişi sayısından daha uzun bir pencereye bakar: sınırdaki ışıkta titremesin.
+LIGHT_WINDOW_S = 10.0
 
 log = logging.getLogger("aeroclass.vision")
 
@@ -52,8 +58,6 @@ class Preview:
     """
 
     MAX_W, MAX_H = 1280, 720
-    GREEN = (120, 220, 170)
-    ROI_COLOR = (110, 200, 230)
 
     def __init__(self, cfg: Config):
         import cv2
@@ -65,68 +69,25 @@ class Preview:
 
     @classmethod
     def scale_for(cls, w: int, h: int) -> float:
-        return min(1.0, cls.MAX_W / w, cls.MAX_H / h)
+        return fit_scale(w, h, cls.MAX_W, cls.MAX_H)
 
-    def show(self, image, people, count: int | None, light: LightInfo | None, fps: float, state: str) -> bool:
+    def _present(self, img) -> bool:
         cv2 = self.cv2
-        h, w = image.shape[:2]
-        k = self.scale_for(w, h)
-        img = cv2.resize(image, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else image.copy()
-        h, w = img.shape[:2]
-
-        for (x1, y1, x2, y2), conf in people:
-            x1, y1, x2, y2 = (int(v * k) for v in (x1, y1, x2, y2))
-            cv2.rectangle(img, (x1, y1), (x2, y2), self.GREEN, 2)
-            cv2.circle(img, ((x1 + x2) // 2, y2), 4, self.GREEN, -1)  # sayım noktası (ayak)
-            cv2.putText(img, f"{conf:.2f}", (x1, max(14, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, self.GREEN, 1)
-        if self.cfg.roi:
-            import numpy as np
-
-            poly = np.array([[x * w, y * h] for x, y in self.cfg.roi], dtype=np.int32)
-            cv2.polylines(img, [poly], True, self.ROI_COLOR, 2)
-
-        lines = [
-            f"Bu karede: {len(people)} kisi   Yayinlanan: {'-' if count is None else count}",
-            f"{fps:.1f} kare/sn   kamera: {state}",
-        ]
-        if light:
-            mode = "  KIZILOTESI" if light.grayscale else ("  AZ ISIK" if light.low_light else "")
-            lines.append(f"isik {light.brightness:.0f}/255{mode}")
-        # Yazılar sağ altta, koyu bir kutunun içinde: Tapo'nun sol üstteki tarih damgası ve sol alttaki
-        # logosuyla çakışmaz.
-        font, scale, thick, step = cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1, 24
-        box_w = max(cv2.getTextSize(t, font, scale, thick)[0][0] for t in lines) + 20
-        box_h = step * len(lines) + 12
-        top, left = h - box_h - 10, w - box_w - 10
-        overlay = img.copy()
-        cv2.rectangle(overlay, (left, top), (w - 10, h - 10), (0, 0, 0), -1)
-        cv2.addWeighted(overlay, 0.55, img, 0.45, 0, img)
-        for i, text in enumerate(lines):
-            cv2.putText(img, text, (left + 10, top + 24 + i * step), font, scale, (255, 255, 255), thick, cv2.LINE_AA)
-
         cv2.imshow(self.title, img)
         key = cv2.waitKey(1) & 0xFF
         # Pencere X ile kapatıldıysa da çık (aksi halde bir sonraki karede yeniden açılır).
         closed = cv2.getWindowProperty(self.title, cv2.WND_PROP_VISIBLE) < 1
         return key != ord("q") and not closed
 
+    def show(self, image, people, count: int | None, light: LightInfo | None, fps: float, state: str) -> bool:
+        img = annotate(image, people, count, light, fps, state, self.cfg.roi, self.MAX_W, self.MAX_H, self.cfg.preview_blur_faces)
+        return self._present(img)
+
     def show_paused(self, shape) -> bool:
         """Sayım duraklatıldığında görüntü yerine boş ekran ve açıklama gösterilir."""
-        import numpy as np
-
-        cv2 = self.cv2
         h, w = shape[:2]
         k = self.scale_for(w, h)
-        img = np.zeros((round(h * k), round(w * k), 3), dtype=np.uint8)
-        for i, text in enumerate(["SAYIM DURAKLATILDI", "AeroClass uygulamasindan durduruldu.", "Goruntu islenmiyor."]):
-            size = 1.0 if i == 0 else 0.7
-            (tw, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, size, 2 if i == 0 else 1)
-            y = img.shape[0] // 2 - 30 + i * 40
-            cv2.putText(img, text, ((img.shape[1] - tw) // 2, y), cv2.FONT_HERSHEY_SIMPLEX, size, (230, 230, 230),
-                        2 if i == 0 else 1, cv2.LINE_AA)  # fmt: skip
-        cv2.imshow(self.title, img)
-        key = cv2.waitKey(1) & 0xFF
-        return key != ord("q") and cv2.getWindowProperty(self.title, cv2.WND_PROP_VISIBLE) >= 1
+        return self._present(message_frame(round(w * k), round(h * k), PAUSED_LINES))
 
     def pump(self) -> bool:
         """Henüz kare yokken pencereyi canlı tutar."""
@@ -137,27 +98,21 @@ class Preview:
         self.cv2.destroyAllWindows()
 
 
-@dataclass
-class Snapshot:
-    """Sayım döngüsünün son sonucu; önizleme bunu kameranın kendi hızındaki karelerin üstüne çizer."""
-
-    people: list = field(default_factory=list)
-    count: int | None = None
-    light: LightInfo | None = None
-    fps: float = 0.0
-    state: str = CAMERA_CONNECTING
-    paused: bool = False
-
-
 def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link: MqttLink | None,
                stop: threading.Event, on_result=None) -> None:  # fmt: skip
-    """Sayım döngüsü: kareyi hedef hızda (varsayılan 2 kare/sn) işler, medyanı yayımlar."""
+    """Sayım döngüsü: kareyi hedef hızda (varsayılan 4 kare/sn) işler ve kısa bir medyanla süzer.
+
+    Süzülmüş sayı değiştiği anda yayımlanır (uygulamada ~1 sn içinde görünür). Değişmezse en geç `interval`
+    saniyede bir yine yayımlanır; uygulama servisin canlı olduğunu böyle anlar.
+    """
     window = TimeWindow(cfg.smoothing_s)
+    light_window = TimeWindow(max(LIGHT_WINDOW_S, cfg.smoothing_s))
     rate = RateMeter()
     min_gap = 1.0 / cfg.target_fps
     last_seq = 0
     last_infer = 0.0
     last_publish = 0.0
+    last_count: int | None = None
     state = ""
     was_paused = False
 
@@ -179,6 +134,8 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
         if state != CAMERA_OK:
             # Bayat veri yayımlanmaz; uygulama "—" gösterir. Görüntü gelince pencere sıfırdan dolar.
             window.clear()
+            light_window.clear()
+            last_count = None
             if on_result:
                 on_result(Snapshot(state=state))
             continue
@@ -187,6 +144,8 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
             # sürdürülünce sayım beklemeden başlasın; kamera durumu bildirilmeye devam eder.
             if not was_paused:
                 window.clear()
+                light_window.clear()
+                last_count = None
                 was_paused = True
             if on_result:
                 on_result(Snapshot(state=state, paused=True))
@@ -201,15 +160,20 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
         people = detector.detect(frame.image, cfg.roi)
         light = analyze_light(frame.image)
         conf = sum(c for _, c in people) / len(people) if people else None
-        window.add(Sample(now, len(people), conf, light.low_light))
+        sample = Sample(now, len(people), conf, light.low_light)
+        window.add(sample)
+        light_window.add(sample)
         rate.tick(now)
 
         count = window.median_count()
-        # En az iki örnek: tek karelik ilk ölçüm yayımlanmaz, hız da ilk mesajdan itibaren doğru olur.
-        if now - last_publish >= cfg.interval and count is not None and len(window) >= 2:
+        # En az iki örnek: tek karelik ilk ölçüm yayımlanmaz. Sonra sayı değişince hemen, değişmezse
+        # `interval` saniyede bir yayımlanır.
+        ready = count is not None and len(window) >= 2
+        if ready and (count != last_count or now - last_publish >= cfg.interval):
             last_publish = now
+            last_count = count
             fps = rate.rate(now)
-            low_light = window.low_light()  # Son 10 sn'nin çoğunluğu; tek kareye göre titremez
+            low_light = light_window.low_light()  # Son 10 sn'nin çoğunluğu; tek kareye göre titremez
             payload = occupancy_payload(time.time(), count, window.mean_confidence(), fps, cfg.camera_id, low_light)
             if link:
                 link.publish_occupancy(payload)
@@ -225,32 +189,47 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
             on_result(Snapshot(people, count, light, rate.rate(now), state))
 
 
+def start_preview(cfg: Config, source: FrameSource, box: SnapshotBox) -> tuple[PreviewServer | None, dict | None]:
+    """Yerel ağ önizlemesini başlatır. Port doluysa servis önizlemesiz çalışmaya devam eder."""
+    if not cfg.preview_port:
+        return None, None
+    token = cfg.preview_token or new_token()
+    try:
+        server = PreviewServer(source, box, cfg.roi, token, cfg.preview_port, cfg.preview_fps, cfg.preview_blur_faces).start()
+    except OSError as e:
+        log.error("Önizleme başlatılamadı (port %d: %s). Uygulamada canlı görüntü olmayacak; sayım etkilenmez.", cfg.preview_port, e)
+        return None, None
+    info = preview_info(cfg, server.port, token)
+    if info:
+        log.info(
+            "Önizleme: %s (yalnızca yerel ağ; uygulamada Kişi sayımı › Canlı görüntü%s)",
+            info["url"], ", yüzler bulanık" if cfg.preview_blur_faces else "",
+        )  # fmt: skip
+    return server, info
+
+
 def run(cfg: Config, stop: threading.Event | None = None, detector: PersonDetector | None = None) -> None:
     stop = stop or threading.Event()
     detector = detector or PersonDetector(cfg.model, cfg.imgsz, cfg.confidence, cfg.device)
     detector.warmup()
     source = FrameSource(cfg.source, cfg.open_timeout_s, cfg.read_timeout_s).start()
-    link = MqttLink(cfg).start() if cfg.mqtt_enabled else None
+    box = SnapshotBox()
+    server, info = start_preview(cfg, source, box)
+    link = MqttLink(cfg, preview=info).start() if cfg.mqtt_enabled else None
 
     log.info(
-        "Kaynak: %s | model %s | hedef %.1f kare/sn | %.0f sn medyan | ROI: %s",
+        "Kaynak: %s | model %s | hedef %.1f kare/sn | %.1f sn medyan | ROI: %s",
         source.label, cfg.model_label, cfg.target_fps, cfg.smoothing_s, f"{len(cfg.roi)} nokta" if cfg.roi else "tüm kare",
     )  # fmt: skip
 
     try:
         if not cfg.show:
-            count_loop(cfg, source, detector, link, stop)
+            count_loop(cfg, source, detector, link, stop, box.set)
         else:
             # Önizlemede sayım ayrı iş parçacığında çalışır; pencere ise kameranın her karesini gösterir
             # (~15 kare/sn). Böylece görüntü akıcı olur, sayım hızı ve işlemci yükü değişmez.
-            # Kutular en son sayımdan gelir (saniyede 2 kez yenilenir). Pencere ana iş parçacığında kalmalı.
-            latest = Snapshot()
-
-            def keep(snap: Snapshot) -> None:
-                nonlocal latest
-                latest = snap
-
-            counter = threading.Thread(target=count_loop, args=(cfg, source, detector, link, stop, keep), name="counter", daemon=True)
+            # Kutular en son sayımdan gelir. Pencere ana iş parçacığında kalmalı.
+            counter = threading.Thread(target=count_loop, args=(cfg, source, detector, link, stop, box.set), name="counter", daemon=True)
             counter.start()
             preview = Preview(cfg)
             shown, image = 0, None
@@ -263,7 +242,7 @@ def run(cfg: Config, stop: threading.Event | None = None, detector: PersonDetect
                         if not preview.pump():
                             break
                         continue
-                    snap = latest
+                    snap = box.get()
                     if snap.paused:
                         if not preview.show_paused(image.shape):
                             break
@@ -277,6 +256,8 @@ def run(cfg: Config, stop: threading.Event | None = None, detector: PersonDetect
     finally:
         log.info("Kapatılıyor")
         stop.set()
+        if server:
+            server.stop()
         source.stop()
         if link:
             link.close()

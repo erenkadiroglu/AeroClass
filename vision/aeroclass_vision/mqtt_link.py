@@ -48,8 +48,10 @@ def configure_client(c: mqtt.Client, cfg: Config) -> None:
 
 
 class MqttLink:
-    def __init__(self, cfg: Config):
+    def __init__(self, cfg: Config, preview: dict | None = None):
         self.cfg = cfg
+        # Yerel ağ önizlemesinin adresi ve anahtarı; uygulama bunu durum mesajından öğrenir.
+        self.preview = preview
         self.occupancy_topic = f"{cfg.base}/occupancy"
         self.status_topic = f"{cfg.base}/status/vision"
         self.command_topic = f"{cfg.base}/cmd/vision"
@@ -128,7 +130,9 @@ class MqttLink:
         return self._paused
 
     def _publish_status(self, camera_state: str) -> None:
-        payload = status_payload(True, camera=camera_state, fw=self.cfg.model_label, paused=self._paused, roi=bool(self.cfg.roi))
+        payload = status_payload(
+            True, camera=camera_state, fw=self.cfg.model_label, paused=self._paused, roi=bool(self.cfg.roi), preview=self.preview
+        )
         self.client.publish(self.status_topic, json.dumps(payload), qos=1, retain=True)
 
     def set_camera_state(self, state: str) -> None:

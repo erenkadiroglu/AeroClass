@@ -49,7 +49,10 @@ export interface Telemetry {
 
 /** Kamera + görüntü işleme servisinden gelen kişi sayımı. */
 export interface Occupancy {
+  /** Ölçüm zamanı (servisin saati) */
   ts: number;
+  /** Mesajın telefona ulaştığı an. Bilgisayarın saati yanlış olsa da "kaç saniye önce" bununla hesaplanır. */
+  receivedAt?: number;
   count: number;
   /** Tespitlerin ortalama güven skoru (0–1) */
   confidence?: number;
@@ -76,6 +79,15 @@ export interface NodeStatus {
   paused?: boolean;
   /** Yalnızca `vision` düğümü: sayım alanı (ROI) çizilmiş mi; değilse tüm kare sayılır */
   roi?: boolean;
+  /** Yalnızca `vision` düğümü: yerel ağ canlı görüntüsünün adresi ve erişim anahtarı (görüntü buluta gitmez) */
+  preview?: PreviewInfo;
+}
+
+/** Sayım servisinin yerel ağda sunduğu canlı görüntü (`status/vision` → `preview`). */
+export interface PreviewInfo {
+  /** Örn. `http://192.168.0.10:8090` */
+  url: string;
+  token: string;
 }
 
 /** Ölçülebilen ve grafiği çizilebilen büyüklükler. */

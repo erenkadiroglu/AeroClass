@@ -73,7 +73,7 @@ npm test
 | Boş sınıf, 10 dk (K3) | Sürekli 0 | |
 | 1, 5, 10 kişi oturuyor (K1) | Tam doğru ≥ %90 | |
 | 11–30 kişi (K2) | MAE ≤ 1,5 | |
-| Kişiler birbirini kısmen kapatıyor | Sayı ani düşüş yapmıyor (10 sn medyan) | |
+| Kişiler birbirini kısmen kapatıyor | Sayı tek karelik hatalarla zıplamıyor (1,5 sn medyan); gerçek değişiklik ~1–2 sn içinde görünüyor | |
 | Kapıdan koridordan geçen (ROI tanımlıysa) | Sayılmıyor | |
 | Bir kişi kalkıp çıkıyor (K4) | Uygulamada ≤ 15 sn'de azalıyor | |
 | Kameranın fişi çekiliyor (K5) | Uygulamada ≤ 10 sn'de "Kamera görüntüsü yok"; eski sayı **gösterilmiyor** | |

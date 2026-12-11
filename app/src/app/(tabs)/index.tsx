@@ -13,7 +13,7 @@ import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { scoreSeverity } from '@/domain/evaluate';
 import { METRIC_ORDER } from '@/domain/metrics';
-import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
+import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
@@ -22,14 +22,29 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { ago, duration, num } from '@/utils/format';
 
-function StateChip({ icon, label, value, active, onPress }: { icon: string; label: string; value: string; active?: boolean; onPress?: () => void }) {
+function StateChip({
+  icon,
+  label,
+  value,
+  note,
+  active,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  value: string;
+  /** Değerin altında küçük bilgi, örn. son güncelleme ("şimdi", "4 sn önce") */
+  note?: string;
+  active?: boolean;
+  onPress?: () => void;
+}) {
   const c = useTheme();
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${label}: ${value}`}
+      accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ''}`}
       accessibilityHint={onPress ? 'Kişi sayımı ayrıntılarını açar' : undefined}
       style={({ pressed }) => [styles.chip, { borderColor: active ? c.accent : c.line, backgroundColor: c.surface, opacity: pressed ? 0.75 : 1 }]}
     >
@@ -40,6 +55,11 @@ function StateChip({ icon, label, value, active, onPress }: { icon: string; labe
       <Txt variant="smallStrong" tabular>
         {value}
       </Txt>
+      {note ? (
+        <Txt variant="micro" tone="faint" tabular numberOfLines={1}>
+          {note}
+        </Txt>
+      ) : null}
     </Pressable>
   );
 }
@@ -104,6 +124,7 @@ export default function Dashboard() {
           value={
             occ.people !== undefined ? `${occ.people}/${capacity}` : occ.state === 'no-camera' ? 'Kamera yok' : occ.state === 'paused' ? 'Durdu' : '—'
           }
+          note={occ.state === 'live' && occ.occupancy ? occupancyFreshness(occ.occupancy, now, ago) : undefined}
           active={(occ.people ?? 0) > 0}
           onPress={() => router.push('/camera')}
         />

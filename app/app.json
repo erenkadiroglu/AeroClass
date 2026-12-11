@@ -2,7 +2,7 @@
   "expo": {
     "name": "AeroClass",
     "slug": "aeroclass",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "scheme": "aeroclass",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.erenkadiroglu.aeroclass",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#18231F",
         "foregroundImage": "./assets/android-icon-foreground.png",

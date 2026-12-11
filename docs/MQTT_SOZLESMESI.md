@@ -3,7 +3,7 @@
 Uygulama, ESP32 sensör düğümü ve kişi sayım servisi birbirine yalnızca bu sözleşme üzerinden bağlıdır.
 Bir tarafın içi değişse de sözleşmeye uyduğu sürece diğerleri etkilenmez. Sözleşmede değişiklik yapılacaksa
 üç bileşen birlikte güncellenir ve `v` alanı artırılır. Eski istemcileri bozmayan **isteğe bağlı** alan eklemeleri
-(ör. `occupancy.lowLight`, `status.camera`, `status.paused`, `cmd/vision`) sürümü değiştirmez.
+(ör. `occupancy.lowLight`, `status.camera`, `status.paused`, `status.preview`, `cmd/vision`) sürümü değiştirmez.
 
 ## Başlıklar
 
@@ -12,7 +12,7 @@ Tüm başlıklar `<önek>/<sınıf>/` kökü altındadır. Varsayılan: `aerocla
 | Başlık | Yayımlayan | Dinleyen | QoS | Retain | Sıklık |
 | --- | --- | --- | --- | --- | --- |
 | `…/telemetry` | ESP32 | Uygulama | 0 | Hayır | 2 sn |
-| `…/occupancy` | Kişi sayım servisi | Uygulama | 0 | Hayır | 2 sn |
+| `…/occupancy` | Kişi sayım servisi | Uygulama | 0 | Hayır | Sayı değişince hemen; değişmezse 5 sn'de bir |
 | `…/status/esp32` | ESP32 (LWT) | Uygulama | 1 | **Evet** | Bağlanınca / kopunca |
 | `…/status/vision` | Kişi sayım servisi (LWT) | Uygulama | 1 | **Evet** | Bağlanınca / kopunca |
 | `…/cmd/fan` | Uygulama | ESP32 | 1 | Hayır | Kullanıcı değiştirdikçe |
@@ -78,16 +78,19 @@ sapıyorsa uygulama mesajın alındığı anı kullanır.
 ## `occupancy`
 
 ```json
-{ "v": 1, "ts": 1764590000, "count": 17, "confidence": 0.82, "fps": 2.0, "source": "tapo-c200", "lowLight": false }
+{ "v": 1, "ts": 1764590000, "count": 17, "confidence": 0.82, "fps": 4.0, "source": "tapo-c200", "lowLight": false }
 ```
 
 | Alan | Tip | Açıklama |
 | --- | --- | --- |
-| `count` | tamsayı (0–500) | Kişi sayısı (son 10 saniyenin medyanı) — **zorunlu** |
+| `count` | tamsayı (0–500) | Kişi sayısı (son 1,5 saniyenin medyanı; tek karelik titremeleri süzer) — **zorunlu** |
 | `confidence` | 0–1 | Tespitlerin ortalama güven skoru. Karede kimse yoksa **gönderilmez**. |
 | `fps` | sayı | Görüntü işleme hızı (kare/sn) |
 | `source` | metin | Kamera kimliği |
 | `lowLight` | mantıksal | Kamera gece görüşünde (kızılötesi) ya da ortam çok karanlık; sayım güvenilirliği düşük |
+
+**Sıklık:** Sayı değiştiği anda gönderilir (uçtan uca ~1–1,5 sn). Sayı aynı kaldıkça 5 sn'de bir tekrar gönderilir
+("servis hâlâ çalışıyor" sinyali). Böylece sayı anında güncellenir, broker trafiği de sabit 2 sn aralığa göre azalır.
 
 Servis bu mesajı yalnızca kameradan **taze** görüntü gelirken gönderir. Kamera koptuğunda veya akış 5 sn'den uzun
 donduğunda yayın durur ve `status/vision` içindeki `camera` alanı `no_signal` olur.
@@ -96,7 +99,8 @@ donduğunda yayın durur ve `status/vision` içindeki `camera` alanı `no_signal
 
 ```json
 { "online": true, "ip": "192.168.1.42", "fw": "1.0.0" }
-{ "online": true, "fw": "yolo11s-960", "camera": "ok", "paused": false, "roi": true }
+{ "online": true, "fw": "yolo11s-960", "camera": "ok", "paused": false, "roi": true,
+  "preview": { "url": "http://192.168.1.20:8090", "token": "…" } }
 ```
 
 `camera` yalnızca `status/vision` mesajında bulunur:
@@ -113,6 +117,7 @@ donduğunda yayın durur ve `status/vision` içindeki `camera` alanı `no_signal
 | --- | --- |
 | `paused` | `true`: sayım uygulamadan duraklatıldı (`cmd/vision`). Görüntü işlenmez, `occupancy` yayımlanmaz. Bir arıza değildir; uygulama uyarı üretmez, "Sayım duraklatıldı" gösterir. |
 | `roi` | `true`: sayım alanı çizilmiş, yalnızca o alandaki kişiler sayılır. `false`: tüm görüntü sayılır. |
+| `preview` | Yerel ağdaki canlı görüntü adresi: `url` (`http://ip:port`, yol yok) ve `token` (rastgele erişim anahtarı). Yalnızca `online: true` iken ve önizleme açıksa bulunur. Ayrıntı aşağıda. |
 
 Servis kamera durumu her değiştiğinde bu mesajı (retained) yeniden yayımlar. Bilinmeyen bir `camera` değeri paketi
 geçersiz kılmaz; uygulama onu yok sayar. `camera` alanı olmayan eski servis sürümleri de geçerlidir.
@@ -121,9 +126,28 @@ Cihaz bağlanınca `online: true` mesajını **retained** olarak yayımlar. Brok
 olarak `{"online": false}` bırakır; cihaz beklenmedik şekilde koparsa broker bu mesajı kendisi yayımlar.
 Basit istemciler düz metin `online` / `offline` da gönderebilir.
 
+### Canlı görüntü (`preview`)
+
+Görüntünün kendisi **broker'dan ve buluttan geçmez.** Servis, çalıştığı bilgisayarda küçük bir HTTP sunucusu açar
+(varsayılan port 8090). Broker'a yalnızca adres ve anahtar yazılır; telefon aynı Wi-Fi'deyse görüntüyü doğrudan
+bilgisayardan çeker. Anahtar her servis başlangıcında yeniden üretilir (`PREVIEW_TOKEN` ile sabitlenebilir).
+
+| Adres | Anahtar | Yanıt |
+| --- | --- | --- |
+| `/view?token=…` | Gerekli | Uygulamanın açtığı sayfa (akışı gösterir, koparsa yeniden bağlanır) |
+| `/stream.mjpg?token=…` | Gerekli | MJPEG akışı (≤ 960×540, ~10 kare/sn), kutular ve sayım alanı çizili |
+| `/snapshot.jpg?token=…` | Gerekli | Tek kare |
+| `/health` | Gerekmez | `ok` |
+
+Anahtar yoksa veya yanlışsa `403`, aynı anda 3'ten fazla izleyici varsa `503`. Görüntü yalnızca biri izlerken
+üretilir; sayım duraklatılmışsa görüntü yerine "SAYIM DURAKLATILDI" yazılı siyah kare gönderilir. Uygulama
+`preview` alanını doğrular (`url` yalnızca `http(s)://adres[:port]`, `token` yalnızca harf/rakam/`-`/`_`);
+uymazsa alanı yok sayar, paketin geri kalanı geçerli kalır.
+
 Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul eder. Kamera `no_signal` iken kişi sayım
 servisine bu kural uygulanmaz (servis bilerek sayı göndermiyordur; gerçekten çökerse LWT gelir). Kişi sayısının
-kendisi 15 saniyeden eskiyse bayat sayılır ve gösterilmez.
+kendisi 15 saniyeden eskiyse bayat sayılır ve gösterilmez. Yaş, mesajın **telefona ulaştığı andan** ölçülür;
+bilgisayarın saati telefonunkinden farklı olsa da sayı yanlışlıkla bayat görünmez.
 
 ## `cmd/fan`
 
