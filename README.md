@@ -64,7 +64,7 @@ Bileşenler yalnızca [MQTT veri sözleşmesi](docs/MQTT_SOZLESMESI.md) üzerind
 
 | Klasör | İçerik |
 | --- | --- |
-| [`app/`](app) | Mobil uygulama — React Native, Expo, TypeScript |
+| [`mobile/`](mobile) | Mobil uygulama — React Native, Expo, TypeScript |
 | [`firmware/esp32-sensor-node/`](firmware/esp32-sensor-node) | ESP32 firmware — PlatformIO, Arduino |
 | [`vision/`](vision) | Kişi sayım servisi — Python, YOLO, OpenCV |
 | [`infra/mosquitto/`](infra/mosquitto) | Yerel MQTT broker (Docker) |
@@ -80,7 +80,7 @@ açtığınızda uygulama simülasyon modunda çalışır; donanım gerekmez.
 ### Geliştirme
 
 ```bash
-cd app
+cd mobile
 npm install
 npx expo start          # Expo Go ile telefonda açın
 npm run typecheck
@@ -91,7 +91,7 @@ npm test
 
 ```bash
 docker compose -f infra/mosquitto/docker-compose.yml up -d
-cd app && npm run simulate -- --url mqtt://localhost:1883
+cd mobile && npm run simulate -- --url mqtt://localhost:1883
 ```
 
 Uygulamada **Ayarlar → MQTT broker** adresini `ws://<bilgisayar-IP>:9001` yapıp **Kaydet ve bağlan**'a dokunun.
@@ -102,12 +102,12 @@ Adım adım rehber: [docs/KURULUM.md](docs/KURULUM.md) · Bağlantı şeması: [
 
 ## APK üretimi
 
-`app/` klasöründe bir değişiklik `main`'e gönderildiğinde GitHub Actions APK'yı derler. APK, ilgili çalışmanın
+`mobile/` klasöründe bir değişiklik `main`'e gönderildiğinde GitHub Actions APK'yı derler. APK, ilgili çalışmanın
 özet sayfasındaki **Artifacts** bölümünden indirilir ve 90 gün saklanır. Actions sekmesinde
 **Android APK → Run workflow** ile elle de başlatılabilir.
 
 Sürüm yayınlamak için **Releases → Draft a new release** ile `v1.0.0` gibi bir etiket oluşturulur ve indirilen APK
-sürüme eklenir. Sürüm numarası `app/app.json` içindeki `version` alanıdır.
+sürüme eklenir. Sürüm numarası `mobile/app.json` içindeki `version` alanıdır.
 
 Alternatif: Expo hesabıyla `npx eas-cli build -p android --profile preview`.
 

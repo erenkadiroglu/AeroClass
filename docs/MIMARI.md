@@ -24,7 +24,7 @@ flowchart TB
   UI -- fan komutu --> DS
 ```
 
-## Katmanlar (app/src)
+## Katmanlar (mobile/src)
 
 | Klasör | Sorumluluk | Bağımlılık |
 | --- | --- | --- |

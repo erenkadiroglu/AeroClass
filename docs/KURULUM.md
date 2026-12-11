@@ -46,7 +46,7 @@ Bilgisayarın IP adresi: Windows'ta `ipconfig`, macOS/Linux'ta `ip a` veya `ifco
 Donanımı bağlamadan önce broker ve uygulama zincirini simülatörle doğrulayın:
 
 ```bash
-cd app
+cd mobile
 npm install
 npm run simulate -- --url mqtt://localhost:1883
 ```

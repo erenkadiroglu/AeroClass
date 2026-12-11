@@ -6,7 +6,7 @@ başarısız olanlar için bir [hata kaydı](https://github.com/erenkadiroglu/Ae
 ## 1. Otomatik testler
 
 ```bash
-cd app
+cd mobile
 npm run typecheck
 npm test
 ```
