@@ -79,10 +79,10 @@ npm run preview    # derlenmiş hali http://localhost:4173 adresinde açar
 
 ## Mimari
 
-Web paneli mobil uygulamanın platformdan bağımsız katmanlarını kopyalamadan, doğrudan `../app/src` içinden
-kullanır (`@/` takma adı). Bu yüzden `app/` klasörü web ile birlikte durmalıdır.
+Web paneli mobil uygulamanın platformdan bağımsız katmanlarını kopyalamadan, doğrudan `../mobile/src` içinden
+kullanır (`@/` takma adı). Bu yüzden `mobile/` klasörü web ile birlikte durmalıdır.
 
-| Paylaşılan (`app/src`) | Web'e özgü (`web/src`) |
+| Paylaşılan (`mobile/src`) | Web'e özgü (`web/src`) |
 | --- | --- |
 | `domain/` — sözleşme (zod), eşikler, ortam skoru ve öneriler | `services/runtime.ts` — mobildeki hattın tarayıcı karşılığı (localStorage, tarayıcı bildirimi) |
 | `services/datasource/` — MQTT ve simülasyon veri kaynakları | `store/settings.ts` — mobildeki ayarların localStorage karşılığı |

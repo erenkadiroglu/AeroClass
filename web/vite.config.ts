@@ -4,15 +4,15 @@ import { defineConfig } from 'vite';
 
 /**
  * Web paneli, mobil uygulamanın platformdan bağımsız katmanlarını (domain, simülasyon, MQTT veri kaynağı,
- * canlı durum deposu) doğrudan `../app/src` içinden kullanır. Böylece iki istemci aynı veri sözleşmesini
+ * canlı durum deposu) doğrudan `../mobile/src` içinden kullanır. Böylece iki istemci aynı veri sözleşmesini
  * ve aynı değerlendirme kurallarını paylaşır.
  */
-const appSrc = fileURLToPath(new URL('../app/src', import.meta.url));
+const appSrc = fileURLToPath(new URL('../mobile/src', import.meta.url));
 const webSrc = fileURLToPath(new URL('./src', import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
-  // `../app/src` dosyaları için de bu yapılandırma kullanılsın; aksi halde Vite mobilin Expo'ya bağlı
+  // `../mobile/src` dosyaları için de bu yapılandırma kullanılsın; aksi halde Vite mobilin Expo'ya bağlı
   // tsconfig'ini okumaya çalışır (app/node_modules kurulu değilse derleme durur).
   tsconfig: './tsconfig.json',
   resolve: {
@@ -20,7 +20,7 @@ export default defineConfig({
       { find: /^@\//, replacement: `${appSrc}/` },
       { find: /^~\//, replacement: `${webSrc}/` },
     ],
-    // `../app/src` içindeki dosyalar da bağımlılıkları web'in node_modules klasöründen alsın.
+    // `../mobile/src` içindeki dosyalar da bağımlılıkları web'in node_modules klasöründen alsın.
     dedupe: ['react', 'react-dom', 'zustand', 'zod', 'mqtt'],
   },
   server: {

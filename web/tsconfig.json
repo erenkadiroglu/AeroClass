@@ -12,7 +12,7 @@
     "noEmit": true,
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["../app/src/*"],
+      "@/*": ["../mobile/src/*"],
       "~/*": ["./src/*"],
       "*": ["./node_modules/@types/*", "./node_modules/*"]
     }
