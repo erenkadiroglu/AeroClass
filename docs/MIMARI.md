@@ -8,7 +8,7 @@ flowchart TB
     ESP[ESP32 sensör düğümü<br/>C++ / Arduino / PlatformIO]
     VIS[Kişi sayım servisi<br/>Python / YOLO / OpenCV]
   end
-  BRK[(MQTT broker<br/>Mosquitto veya HiveMQ)]
+  BRK[(MQTT broker<br/>EMQX Cloud veya Mosquitto)]
   subgraph Uygulama[AeroClass — React Native]
     DS[Veri kaynağı<br/>MQTT veya Simülasyon]
     PARSE[Sözleşme doğrulama<br/>zod]
@@ -86,8 +86,14 @@ Uyarı yorgunluğunu önlemek için:
 ### Kişi sayımı bilgisayarda
 
 ESP32 görüntü işleyemez; Tapo C200 de kişi sayısı vermez. Kameranın RTSP akışı bilgisayarda YOLO11n ile
-işlenir ve yalnızca **sayı** yayımlanır. Görüntü kaydedilmez ve hiçbir yere gönderilmez (KVKK açısından
-önemli: kişisel veri işlenmez, yalnızca anonim sayım çıkar).
+işlenir ve yalnızca **sayı** yayımlanır. Görüntü yalnızca bellekte anlık işlenir; kaydedilmez ve hiçbir yere
+gönderilmez. Çıktı anonim bir sayıdır. Ancak tanınabilir kişilerin görüntüsünü anlık işlemek de KVKK kapsamında
+kişisel veri işlemedir; bu yüzden kurum izni ve sınıfta bilgilendirme notu gerekir
+(bkz. [KAMERA_PLANI.md §6](KAMERA_PLANI.md#6-gizlilik-ve-kvkk)).
+
+Servis kamera durumunu ayrıca bildirir (`status/vision` → `camera`). Kamera görüntüsü yokken ya da sayı bayatken
+uygulama kişi sayısını **bilinmiyor** kabul eder: eski değeri canlıymış gibi göstermez, sınıfı boş da saymaz
+(`domain/occupancy.ts`).
 
 Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kısa süre kapatmasını bastırır.
 İsteğe bağlı ilgi bölgesi (ROI), kapıdan görünen koridordaki kişileri sayım dışında bırakır.
@@ -110,5 +116,5 @@ Hareket azaltma (reduce motion) ayarı açık cihazlarda animasyonlar durur.
 | Grafikler | react-native-svg ile özel çizim (ek grafik kütüphanesi yok) |
 | Firmware | ESP32 Arduino çekirdeği, PlatformIO, PubSubClient, ArduinoJson 7 |
 | Kişi sayımı | Python, Ultralytics YOLO11n, OpenCV, paho-mqtt 2 |
-| Broker | Eclipse Mosquitto 2 (Docker) / HiveMQ public |
+| Broker | EMQX Cloud Serverless (TLS, kimlik doğrulama) / Eclipse Mosquitto 2 (yerel) |
 | CI/CD | GitHub Actions: tip denetimi, testler, firmware derleme, APK üretimi |

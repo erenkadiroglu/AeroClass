@@ -37,7 +37,8 @@ kullanıcıya söyler.
   mesaj hızı ve şemaya uymayan paketler görülebilir.
 - **Grafikler** — 5 dakika, 30 dakika ve 24 saatlik görünüm, eşik çizgileri, dokunarak değer okuma.
 - **Havalandırma kontrolü** — fan otomatik (CO₂'ye göre) veya elle kontrol edilir; komut MQTT ile ESP32'ye gider.
-- **Kişi sayımı** — Tapo C200 kameranın görüntüsü bilgisayarda YOLO ile işlenir. Görüntü kaydedilmez, yalnızca
+- **Kişi sayımı** — Tapo C200 kameranın görüntüsü bilgisayarda YOLO ile işlenir. Kamera koparsa uygulama kişi sayısını
+  "bilinmiyor" gösterir, eski sayıyı göstermez. Görüntü kaydedilmez, yalnızca
   sayı iletilir.
 - **Simülasyon modu** — donanım olmadan tüm uygulama çalışır; sunum için hazır senaryolar (havasız sınıf,
   teneffüs, boş sınıf…) içerir.

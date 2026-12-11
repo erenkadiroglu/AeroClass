@@ -11,15 +11,21 @@ Her adımın sonunda neyin görülmesi gerektiği yazılıdır; bir adım tamaml
 
 ## 1. MQTT broker
 
-İki seçenek var:
+Üç seçenek var:
 
-| | Yerel Mosquitto (önerilen) | HiveMQ herkese açık broker |
-| --- | --- | --- |
-| İnternet | Gerekmez | Gerekir |
-| Gecikme | Çok düşük | İnternete bağlı |
-| Kurulum | Docker veya Mosquitto kurulumu | Yok |
-| Uygulamadaki adres | `ws://<bilgisayar-IP>:9001` | `wss://broker.hivemq.com:8884/mqtt` |
-| ESP32 / servis adresi | `<bilgisayar-IP>`, port 1883 | `broker.hivemq.com`, port 1883 |
+| | EMQX Cloud (önerilen) | Yerel Mosquitto | HiveMQ herkese açık broker |
+| --- | --- | --- | --- |
+| İnternet | Gerekir | Gerekmez | Gerekir |
+| Erişim | Her yerden | Aynı Wi-Fi | Her yerden |
+| Güvenlik | TLS + kullanıcı/şifre | Yerel ağ | Yok, herkes okur; **yalnızca deneme** |
+| Kurulum | Ücretsiz hesap, bkz. [EMQX_CLOUD.md](EMQX_CLOUD.md) | Docker veya Mosquitto kurulumu | Yok |
+| Uygulamadaki adres | `wss://<adres>.emqxsl.com:8084/mqtt` | `ws://<bilgisayar-IP>:9001` | `wss://broker.hivemq.com:8884/mqtt` |
+| ESP32 / servis adresi | `<adres>.emqxsl.com`, port 8883 (TLS) | `<bilgisayar-IP>`, port 1883 | `broker.hivemq.com`, port 1883 |
+
+Herkese açık broker'ların kullanım şartları üretim ortamında kullanımı yasaklar; yalnızca hızlı deneme içindir.
+
+EMQX Cloud kurulumu: [EMQX_CLOUD.md](EMQX_CLOUD.md). Broker bağlantısını denemek için (her üç seçenekte de):
+`cd vision` ve `python -m tools.check_mqtt`.
 
 Yerel broker için:
 
@@ -84,27 +90,35 @@ düğümü yeşile döner.
 
 ## 5. Kamera ve kişi sayımı
 
-1. Tapo uygulamasında kamerayı Wi-Fi ağına ekleyin.
+Ayrıntılı plan, kamera ayar listesi ve kabul ölçütleri: [KAMERA_PLANI.md](KAMERA_PLANI.md).
+
+1. Tapo uygulamasında kamerayı **2,4 GHz** Wi-Fi ağına ekleyin. Router'da kameraya **sabit IP** (DHCP rezervasyonu)
+   verin.
 2. **Kamera ayarları → Gelişmiş ayarlar → Kamera hesabı** bölümünde bir kullanıcı adı ve şifre oluşturun
-   (Tapo hesabınızdan farklıdır; RTSP için gereklidir).
-3. Kameranın IP adresini Tapo uygulamasındaki cihaz bilgilerinden öğrenin.
+   (Tapo hesabınızdan farklıdır; RTSP için gereklidir). Şifrede yalnızca harf ve rakam kullanın.
+3. **Hareket Takibi** ve **Devriye**'yi kapatın; kamera kendi kendine dönerse sayım bölgesi kayar.
+   Kayıt / microSD / bulut kapalı kalsın. Tüm liste: [KAMERA_PLANI.md, Faz 1](KAMERA_PLANI.md#faz-1--kamera-kurulumu-ve-rtsp-doğrulama-051-gün).
 
 ```bash
 cd vision
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env             # RTSP_URL ve MQTT_HOST'u düzenleyin
-python person_counter.py --show
+cp .env.example .env             # Windows: copy .env.example .env  →  RTSP_URL ve MQTT_HOST'u düzenleyin
+
+python -m tools.check_camera --both          # 1) kamera bağlantı testi
+python person_counter.py --show --no-mqtt    # 2) önizleme (broker gerekmez), q ile çıkış
+python -m tools.roi_picker --write           # 3) sayım bölgesini çiz
+python person_counter.py                     # 4) çalıştır
 ```
 
-İlk çalıştırmada YOLO modeli (yaklaşık 6 MB) indirilir. `--show` ile tespitler bir pencerede görünür; kurulum
-bittiğinde bu seçenek olmadan çalıştırın.
+İlk çalıştırmada YOLO modeli (yaklaşık 6 MB) indirilir. Sürekli çalıştırmak için Windows'ta
+`vision\scripts\baslat-windows.bat` kullanın (çökerse kendiliğinden yeniden başlar).
 
-**Kontrol:** Terminalde `Kişi sayısı: N` satırları, uygulamada kişi sayısı ve krokide dolu sıralar.
+**Kontrol:** Terminalde `Kamera: görüntü geliyor` ve `Kişi sayısı: N` satırları; uygulamada kişi sayısı ve krokide
+dolu sıralar; Akış ekranında Tapo ve Kişi sayımı kutuları yeşil.
 
-Koridordan geçenler de sayılıyorsa `.env` içindeki `ROI` ile yalnızca sınıfın içini kapsayan bir bölge
-tanımlayın (`--show` penceresinde bölge sarı çizilir).
+Sorun giderme tablosu: [vision/README.md](../vision/README.md#sorun-giderme).
 
 ## 6. Kalibrasyon
 

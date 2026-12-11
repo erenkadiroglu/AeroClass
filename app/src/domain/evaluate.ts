@@ -1,5 +1,6 @@
 import { METRICS, metricSeverity, severityRank, worst } from './metrics';
-import type { MetricKey, Occupancy, Severity, Telemetry, Thresholds } from './types';
+import { occupancyView, type OccupancyView } from './occupancy';
+import type { MetricKey, NodeStatus, Occupancy, Severity, Telemetry, Thresholds } from './types';
 
 /** Kullanıcıya gösterilen tek bir geri bildirim / öneri. */
 export interface Advice {
@@ -24,6 +25,8 @@ export interface Evaluation {
 export interface EvaluationInput {
   telemetry?: Telemetry;
   occupancy?: Occupancy;
+  /** Kişi sayım servisinin durumu (`status/vision`): kamera görüntüsü var mı, servis açık mı */
+  vision?: NodeStatus;
   thresholds: Thresholds;
   now: number;
   /** Bu süreden eski veriler "bayat" kabul edilir */
@@ -71,12 +74,59 @@ export function scoreSeverity(score: number): Severity {
  * Anlık ölçümlerden durum özeti ve öneriler üretir.
  * Kurallar donanımdan bağımsızdır; aynı fonksiyon simülasyon ve canlı veride çalışır.
  */
-export function evaluate({ telemetry: t, occupancy: o, thresholds: th, now, staleAfterMs = 30_000 }: EvaluationInput): Evaluation {
+/** Kamera ve kişi sayımıyla ilgili geri bildirimler. Kişi sayısı bilinmiyorsa bunu açıkça söyler. */
+export function occupancyAdvice(view: OccupancyView, visionKnown: boolean): Advice[] {
+  switch (view.state) {
+    case 'no-camera':
+      return [
+        {
+          id: 'camera-lost',
+          severity: 'warning',
+          icon: 'cctv-off',
+          title: 'Kamera görüntüsü alınamıyor',
+          detail:
+            "Kişi sayımı durdu. Kameranın fişini ve Wi-Fi bağlantısını, Tapo uygulamasında Gizlilik Modu'nun kapalı olduğunu kontrol edin.",
+        },
+      ];
+    case 'offline':
+    case 'stale':
+      return visionKnown
+        ? [
+            {
+              id: 'vision-offline',
+              severity: 'warning',
+              icon: 'cctv-off',
+              title: 'Kişi sayımı çalışmıyor',
+              detail: 'Bilgisayardaki sayım servisinden veri gelmiyor. Servisin açık ve bilgisayarın ağa bağlı olduğunu kontrol edin.',
+            },
+          ]
+        : [];
+    case 'live':
+      return view.lowLight
+        ? [
+            {
+              id: 'camera-low-light',
+              severity: 'warning',
+              icon: 'weather-night',
+              title: 'Işık az, kişi sayısı güvenilir olmayabilir',
+              detail: 'Kamera gece görüşüne geçti. Işıkları açın ya da Tapo uygulamasında gece görüşünü Gündüz moduna alın.',
+            },
+          ]
+        : [];
+    default:
+      return [];
+  }
+}
+
+export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, now, staleAfterMs = 30_000 }: EvaluationInput): Evaluation {
   const advice: Advice[] = [];
   const metric: Partial<Record<MetricKey, Severity>> = {};
 
-  const people = o && now - o.ts < staleAfterMs * 2 ? o.count : undefined;
+  // Kamera yokken ya da sayı bayatken kişi sayısı "bilinmiyor"dur; asla eski değer veya 0 varsayılmaz.
+  const view = occupancyView(o, vision, now);
+  const people = view.people;
   if (people !== undefined) metric.people = metricSeverity('people', people, th);
+  const cameraAdvice = occupancyAdvice(view, vision !== undefined || o !== undefined);
 
   if (!t) {
     return {
@@ -93,6 +143,7 @@ export function evaluate({ telemetry: t, occupancy: o, thresholds: th, now, stal
           title: 'Henüz ölçüm gelmedi',
           detail: 'ESP32 bağlandığında değerler burada görünecek. Ayarlar sekmesinden bağlantıyı kontrol edin.',
         },
+        ...cameraAdvice,
       ],
     };
   }
@@ -289,6 +340,7 @@ export function evaluate({ telemetry: t, occupancy: o, thresholds: th, now, stal
     });
   }
 
+  advice.push(...cameraAdvice);
   advice.sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
 
   const overall = advice.reduce<Severity>((s, a) => worst(s, a.severity), 'good');

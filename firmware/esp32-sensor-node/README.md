@@ -18,3 +18,6 @@ pio device monitor
 | `src/fan.cpp` | 25 kHz PWM ve takometre |
 
 Bağlantı şeması ve kalibrasyon: [docs/DONANIM.md](../../docs/DONANIM.md)
+
+**EMQX Cloud (şifreli bağlantı):** `config.h` içinde `MQTT_TLS 1`, `MQTT_PORT 8883`, kullanıcı adı/şifre ve konsoldan
+indirilen CA sertifikası (`MQTT_CA_CERT`). Ayrıntı: [docs/EMQX_CLOUD.md](../../docs/EMQX_CLOUD.md)

@@ -15,7 +15,7 @@ python3 scripts/generate-icons.py   # ikonları yeniden üret
 
 | Klasör | İçerik |
 | --- | --- |
-| `src/app/` | Ekranlar (Expo Router): Panel, Grafikler, Akış, Uyarılar, Ayarlar, ölçüm detayı |
+| `src/app/` | Ekranlar (Expo Router): Panel, Grafikler, Akış, Uyarılar, Ayarlar, ölçüm detayı, kişi sayımı (kamera) |
 | `src/components/` | Arayüz bileşenleri (kroki, grafik, akış şeması…) |
 | `src/domain/` | Veri tipleri, MQTT sözleşmesi, eşikler, değerlendirme kuralları |
 | `src/services/` | Veri kaynakları (MQTT, simülasyon), çalışma zamanı, bildirimler |

@@ -68,7 +68,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
   people: {
     key: 'people',
     label: 'Kişi sayısı',
-    description: 'Tapo C200 kamera görüntüsünde YOLO modeliyle tespit edilen kişi sayısı. Görüntü kaydedilmez, yalnızca sayı iletilir.',
+    description: 'Tapo C200 kamera görüntüsünde YOLO modeliyle tespit edilen kişi sayısı. Görüntü yalnızca bellekte anlık işlenir, kaydedilmez; yalnızca sayı iletilir.',
     sensor: 'Tapo C200 + YOLO',
     unit: 'kişi',
     decimals: 0,

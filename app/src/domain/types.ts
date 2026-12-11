@@ -56,15 +56,26 @@ export interface Occupancy {
   /** Görüntü işleme hızı, kare/sn */
   fps?: number;
   source?: string;
+  /** Kamera gece görüşünde (kızılötesi) ya da ortam çok karanlık: sayım güvenilirliği düşük */
+  lowLight?: boolean;
 }
 
 export type NodeId = 'esp32' | 'vision';
+
+/** Kişi sayım servisinin bildirdiği kamera durumu (`status/vision` içindeki `camera` alanı). */
+export type CameraState = 'ok' | 'connecting' | 'no_signal';
 
 export interface NodeStatus {
   online: boolean;
   ts: number;
   ip?: string;
   fw?: string;
+  /** Yalnızca `vision` düğümü: kameradan görüntü geliyor mu */
+  camera?: CameraState;
+  /** Yalnızca `vision` düğümü: sayım uygulamadan duraklatıldı (görüntü işlenmiyor) */
+  paused?: boolean;
+  /** Yalnızca `vision` düğümü: sayım alanı (ROI) çizilmiş mi; değilse tüm kare sayılır */
+  roi?: boolean;
 }
 
 /** Ölçülebilen ve grafiği çizilebilen büyüklükler. */
@@ -90,6 +101,11 @@ export interface FlowMessage {
   payload: string;
   /** Şemaya uymayan mesajlar işaretlenir, uygulama bunları yok sayar. */
   valid: boolean;
+}
+
+/** Kişi sayım servisine komut (`cmd/vision`, retained). */
+export interface VisionCommand {
+  paused: boolean;
 }
 
 export interface FanCommand {

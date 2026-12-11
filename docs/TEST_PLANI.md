@@ -65,14 +65,26 @@ npm test
 
 ## 5. Kişi sayımı
 
+Ölçütler ve ölçüm yöntemi: [KAMERA_PLANI.md §2](KAMERA_PLANI.md#2-hedefler-ve-kabul-ölçütleri). Sayısal doğruluk
+(K1–K3) `python -m tools.evaluate` ile ölçülür; rapor `docs/DOGRULUK_RAPORU.md`.
+
 | Senaryo | Beklenen | Sonuç |
 | --- | --- | --- |
-| Boş sınıf | 0 | |
-| 1, 5, 10 kişi oturuyor | ± 1 | |
-| Kişiler birbirini kısmen kapatıyor | Sayı ani düşüş yapmıyor (medyan) | |
+| Boş sınıf, 10 dk (K3) | Sürekli 0 | |
+| 1, 5, 10 kişi oturuyor (K1) | Tam doğru ≥ %90 | |
+| 11–30 kişi (K2) | MAE ≤ 1,5 | |
+| Kişiler birbirini kısmen kapatıyor | Sayı ani düşüş yapmıyor (10 sn medyan) | |
 | Kapıdan koridordan geçen (ROI tanımlıysa) | Sayılmıyor | |
-| Işıklar kapalı / loş | Belirt (gece görüşü kızılötesi) | |
-| Kamera bağlantısı kesilip geri geliyor | Servis kendiliğinden yeniden bağlanıyor | |
+| Bir kişi kalkıp çıkıyor (K4) | Uygulamada ≤ 15 sn'de azalıyor | |
+| Kameranın fişi çekiliyor (K5) | Uygulamada ≤ 10 sn'de "Kamera görüntüsü yok"; eski sayı **gösterilmiyor** | |
+| Fiş geri takılıyor (K6) | ≤ 30 sn'de sayım devam ediyor (kameranın açılışı hariç) | |
+| Sayım servisi kapatılıyor (Ctrl+C / görev yöneticisi) | Uygulamada "Kişi sayımı çalışmıyor" | |
+| Işıklar kapalı / loş | `lowLight` → "Işık az, kişi sayısı güvenilir olmayabilir" | |
+| 2 saat kesintisiz (K7) | Kopma yok, bellek artışı yok | |
+| Ağ izleme (K8) | Servis broker dışında bir yere veri göndermiyor | |
+
+Yazılım tarafında otomatik doğrulanan kısım (10.12.2026, sahte kamera akışıyla): kamera kopması → `no_signal`
+**0,3 sn**; geri gelme → sayım **3 sn**; sayı değişimi → yayın **~6 sn**; servis SIGKILL → LWT anında.
 
 ## 6. Kabul ölçütleri
 

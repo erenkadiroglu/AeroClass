@@ -2,6 +2,62 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [Yayımlanmamış]
+
+### Eklendi
+
+- Kişi sayım servisi: kamera durumu (`status/vision` → `camera`: `connecting` / `ok` / `no_signal`) ve
+  `occupancy.lowLight` (gece görüşü / karanlık). MQTT sözleşmesi v1 ile geriye uyumlu.
+- Kişi sayım servisi araçları: `tools.check_camera` (Türkçe teşhisli kamera testi), `tools.roi_picker`
+  (fareyle sayım bölgesi), `tools.capture_samples` ve `tools.evaluate` (doğruluk ölçümü ve rapor).
+- `IMGSZ`, `TARGET_FPS`, `SMOOTHING_SECONDS`, `STALE_AFTER`, zaman aşımı ayarları; Windows başlatıcı ve systemd birimi.
+- Uygulama: kamera görüntüsü yokken krokide "Kişi sayısı bilinmiyor", "Kamera görüntüsü alınamıyor", "Kişi sayımı
+  çalışmıyor" ve "Işık az" önerileri; Akış ekranında kamera ve servis durumu ayrı; kişi sayısı ayrıntısında güven,
+  hız, ışık ve kaynak bilgisi.
+- Simülasyon: "Kamera koptu" ve "Karanlık sınıf" senaryoları.
+
+- **Uygulamada "Kişi sayımı" ekranı** (Ayarlar › Kamera ve kişi sayımı; paneldeki Kişi kutusu ve kişi sayısı
+  ayrıntısından da açılır): anlık sayı ve doluluk, sayımı açıp kapatan anahtar, broker → servis → kamera → veri
+  zincirini adım adım gösteren bağlantı teşhisi (ilk kırık halkada ne yapılacağı yazar), model, hız, güven, ışık ve
+  sayım alanı bilgisi, gizlilik açıklaması.
+- **Sayımı uygulamadan duraklatma**: yeni `cmd/vision` komutu (retained) ve `status/vision` içinde `paused`, `roi`
+  alanları. Servis duraklatılınca kare işlemez, sayı göndermez; tercih yeniden başlatmada korunur. Duraklatma bir
+  arıza sayılmaz, uyarı üretmez.
+
+- **EMQX Cloud (bulut broker) desteği**: kişi sayım servisi ve ESP32 için şifreli bağlantı (TLS, `MQTT_TLS`,
+  `MQTT_CA_FILE` / `MQTT_CA_CERT`), anlaşılır Türkçe bağlantı hataları, `tools.check_mqtt` bağlantı testi
+  (adres → port → TLS → oturum → mesaj gidiş-dönüş). Uygulamada "EMQX Cloud" hazır ayarı ve hatalı broker adresi
+  için kaydetmeden önce uyarılar. Kurulum: `docs/EMQX_CLOUD.md`.
+
+### Değişti
+
+- Varsayılan model `yolo11s.pt`: üst üste binen kişileri ayırmada `yolo11n`'den belirgin şekilde iyi
+  (sentetik örtüşme testinde 48 sahnenin 37'si / 27'si), çıkarım ~1,7 kat uzun.
+- Önizleme kameranın kendi hızında akar (sayım ayrı iş parçacığında, 2 kare/sn); pencere ekrana sığar,
+  yazılar sağ altta.
+
+### Düzeltildi
+
+- Beyaz duvarlı renkli sahne yanlışlıkla kızılötesi / "az ışık" sayılıyordu; `lowLight` artık titremiyor.
+- Kişi sayım servisi birim testleri (43) ve CI'da çalıştırılması.
+- Kamera devreye alma planı (`docs/KAMERA_PLANI.md`).
+
+### Düzeltildi
+
+- Kamera koptuğunda servis son kareyi saymaya devam ediyor ve donmuş sayıyı canlı gibi yayımlıyordu.
+- Kamera hiç açılmasa bile kişi sayım düğümü "çevrimiçi" görünüyordu.
+- Aynı kare tekrar tekrar işleniyor, işlem hızı yanlış raporlanıyor ve medyan filtresi etkisizleşiyordu.
+- Akış donduğunda okuma süresiz bekleyebiliyordu (bağlantı/okuma zaman aşımları eklendi).
+- Kimse yokken güven skoru eski değerde kalıyordu.
+- Uygulama kişi sayısını 60 sn boyunca eski değerle kullanıyor, sonra sınıfı boş çiziyordu; artık 15 sn sonra
+  ve kamera yokken "bilinmiyor" kabul edilir, "Sınıf boş" ve "Kapasite aşıldı" önerileri eski sayıyla tetiklenmez.
+- Dokümanlarda "kişisel veri işlenmez" ifadesi KVKK'ya uygun biçimde düzeltildi.
+
+### Değişti
+
+- Kişi sayımı varsayılan çözünürlüğü `IMGSZ=960`, varsayılan akış `stream1`; işlem hızı 2 kare/sn (sayım için
+  yeterli, işlemciyi yormaz); medyan kare sayısına değil 10 saniyeye dayanır.
+
 ## [1.0.0] — 2026-12-01
 
 ### Eklendi

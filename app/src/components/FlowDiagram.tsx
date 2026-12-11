@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { hostOf } from '@/domain/camera';
 
 import { useNow } from '@/hooks/useNow';
 import { useLive, type ChannelStats } from '@/store/live';
@@ -49,11 +50,6 @@ const CHAINS: Record<'telemetry' | 'occupancy' | 'command', Pt[]> = {
 };
 
 const rate = (s: ChannelStats, now: number) => s.recent.filter((t) => now - t < 10_000).length / 10;
-
-function hostOf(url: string) {
-  const m = /^\w+:\/\/([^/:]+)(?::(\d+))?/.exec(url);
-  return m ? `${m[1]}${m[2] ? `:${m[2]}` : ''}` : url;
-}
 
 /** Bir mesajın zincir boyunca ilerleyişini gösteren nokta. */
 function Packet({ chain, trigger, color, scale, reduce }: { chain: Pt[]; trigger: number; color: string; scale: number; reduce: boolean }) {
@@ -107,6 +103,9 @@ export function FlowDiagram() {
   const scale = w / VB_W;
   const espOn = !!nodes.esp32?.online;
   const visOn = !!nodes.vision?.online;
+  // Kamera durumu servisten gelir; eski servis sürümleri bu alanı göndermez (o zaman nötr gösterilir).
+  const cam = visOn ? nodes.vision?.camera : undefined;
+  const camOn = cam === undefined ? undefined : cam === 'ok';
   const brokerOn = connection === 'online';
 
   const box = (
@@ -151,7 +150,7 @@ export function FlowDiagram() {
       style={[styles.frame, { backgroundColor: c.surface, borderColor: c.line }]}
       onLayout={(e) => setW(e.nativeEvent.layout.width - 16)}
       accessible
-      accessibilityLabel={`Veri akışı. ESP32 ${espOn ? 'çevrimiçi' : 'çevrimdışı'}, görüntü işleme ${visOn ? 'çevrimiçi' : 'çevrimdışı'}, broker ${brokerOn ? 'bağlı' : 'bağlı değil'}.`}
+      accessibilityLabel={`Veri akışı. ESP32 ${espOn ? 'çevrimiçi' : 'çevrimdışı'}, görüntü işleme ${visOn ? 'çevrimiçi' : 'çevrimdışı'}${camOn === false ? ', kamera görüntüsü yok' : ''}, broker ${brokerOn ? 'bağlı' : 'bağlı değil'}.`}
     >
       {w > 0 ? (
         <View style={{ width: w, height: (w * VB_H) / VB_W }}>
@@ -164,12 +163,23 @@ export function FlowDiagram() {
             {edge(CHAINS.command.slice(0, 2), true, c.accent)}
             {edge(CHAINS.command.slice(2, 4), true, c.accent)}
             {box('sensors', 'Sensörler', '7 sensör: hava, ses, ışık, kapı', undefined)}
-            {box('camera', 'Tapo C200 kamera', 'RTSP görüntü akışı', undefined)}
+            {box(
+              'camera',
+              'Tapo C200 kamera',
+              cam === 'no_signal' ? 'Görüntü gelmiyor' : cam === 'connecting' ? 'Bağlanılıyor…' : 'RTSP görüntü akışı',
+              camOn,
+            )}
             {box('esp32', 'ESP32', espOn ? `${num(rate(tele, now), 1)} mesaj/sn, ${ago(tele.lastTs, now)}` : 'Veri yok', espOn)}
             {box(
               'vision',
               'Kişi sayımı (YOLO)',
-              visOn ? `${occupancy?.fps ? `${num(occupancy.fps, 1)} kare/sn, ` : ''}${ago(occ.lastTs, now)}` : 'Veri yok',
+              !visOn
+                ? 'Veri yok'
+                : nodes.vision?.paused
+                  ? 'Duraklatıldı (uygulamadan)'
+                  : camOn === false
+                  ? 'Çalışıyor, kamera bekleniyor'
+                  : `${occupancy?.fps ? `${num(occupancy.fps, 1)} kare/sn, ` : ''}${ago(occ.lastTs, now)}`,
               visOn,
             )}
             {box('broker', 'MQTT broker', source === 'simulation' ? 'Simülasyon (telefon içi)' : hostOf(url), brokerOn)}

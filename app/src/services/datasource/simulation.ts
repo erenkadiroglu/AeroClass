@@ -1,5 +1,5 @@
-import { encodeFanCommand, topics } from '@/domain/schema';
-import type { FanCommand } from '@/domain/types';
+import { encodeFanCommand, encodeVisionCommand, topics } from '@/domain/schema';
+import type { CameraState, FanCommand, VisionCommand } from '@/domain/types';
 import { SimulationEngine, type Scenario } from '@/services/simulation/engine';
 
 import type { Backfill, DataSource, DataSourceHandlers, RawMessage } from './types';
@@ -16,7 +16,9 @@ export class SimulationDataSource implements DataSource {
   private engine = new SimulationEngine({ timeScale: 20 });
   private timers: ReturnType<typeof setInterval>[] = [];
   private handlers?: DataSourceHandlers;
+  private emit?: (topic: string, body: unknown) => void;
   private t;
+  private paused = false;
 
   constructor(prefix: string, roomId: string) {
     this.t = topics(prefix, roomId);
@@ -47,14 +49,15 @@ export class SimulationDataSource implements DataSource {
     handlers.onConnection('connecting');
     const emit = (topic: string, body: unknown) =>
       handlers.onMessage({ topic, payload: JSON.stringify(body), receivedAt: Date.now(), direction: 'in' });
+    this.emit = emit;
 
     // Gerçek bağlantıdaki gibi önce cihaz durumları (retained) gelir.
     setTimeout(() => {
       handlers.onConnection('online');
       emit(this.t.statusOf('esp32'), { online: true, ip: '192.168.1.42', fw: '1.0.0-sim' });
-      emit(this.t.statusOf('vision'), { online: true, fw: 'yolo11n-sim' });
+      emit(this.t.statusOf('vision'), this.visionStatus());
       emit(this.t.telemetry, this.engine.telemetryPayload());
-      emit(this.t.occupancy, this.engine.occupancyPayload());
+      if (this.counting()) emit(this.t.occupancy, this.engine.occupancyPayload());
     }, 350);
 
     let last = Date.now();
@@ -65,7 +68,8 @@ export class SimulationDataSource implements DataSource {
         last = now;
         emit(this.t.telemetry, this.engine.telemetryPayload(now));
       }, TELEMETRY_MS),
-      setInterval(() => emit(this.t.occupancy, this.engine.occupancyPayload()), OCCUPANCY_MS),
+      // Gerçek servis gibi: kamera görüntüsü yokken kişi sayısı yayımlanmaz.
+      setInterval(() => this.counting() && emit(this.t.occupancy, this.engine.occupancyPayload()), OCCUPANCY_MS),
     );
   }
 
@@ -74,6 +78,32 @@ export class SimulationDataSource implements DataSource {
     this.timers = [];
     this.handlers?.onConnection('idle');
     this.handlers = undefined;
+    this.emit = undefined;
+  }
+
+  private cameraState(): CameraState {
+    return this.engine.state.scenario === 'camera-lost' ? 'no_signal' : 'ok';
+  }
+
+  /** Gerçek servis gibi: kamera görüntüsü yokken veya sayım duraklatılmışken kişi sayısı yayımlanmaz. */
+  private counting(): boolean {
+    return this.cameraState() === 'ok' && !this.paused;
+  }
+
+  private visionStatus() {
+    return { online: true, fw: 'yolo11s-sim', camera: this.cameraState(), paused: this.paused, roi: true };
+  }
+
+  sendVisionCommand(cmd: VisionCommand): boolean {
+    if (!this.handlers) return false;
+    const payload = encodeVisionCommand(cmd);
+    this.handlers.onMessage({ topic: this.t.visionCommand, payload, receivedAt: Date.now(), direction: 'out' });
+    // Servisin komutu alıp durumunu bildirmesini taklit et.
+    setTimeout(() => {
+      this.paused = cmd.paused;
+      this.emit?.(this.t.statusOf('vision'), this.visionStatus());
+    }, 400);
+    return true;
   }
 
   sendFanCommand(cmd: FanCommand) {
@@ -84,7 +114,11 @@ export class SimulationDataSource implements DataSource {
   }
 
   setScenario(s: Scenario) {
+    const before = this.cameraState();
     this.engine.setScenario(s);
+    const after = this.cameraState();
+    // Kamera durumu değişince gerçek servis gibi retained durum mesajı gönderilir.
+    if (after !== before) this.emit?.(this.t.statusOf('vision'), this.visionStatus());
   }
 
   get scenario(): Scenario {

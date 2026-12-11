@@ -22,7 +22,8 @@ edildiğinde geç kalınmış oluyor."
 Vurgulanacaklar:
 
 - Bileşenler yalnızca bir veri sözleşmesiyle haberleşir.
-- Kamera görüntüsü kaydedilmez, yalnızca kişi sayısı iletilir (gizlilik).
+- Kamera görüntüsü yalnızca bellekte anlık işlenir; kaydedilmez, paylaşılmaz. Dışarıya yalnızca anonim kişi sayısı
+  çıkar (gizlilik; kurum izniyle ve sınıfta bilgilendirme notuyla kullanılır).
 - Uygulama sadece veri göstermez; ne yapılması gerektiğini söyler.
 
 ### 3. Canlı demo — Panel (2 dk)
@@ -61,8 +62,12 @@ Vurgulanacaklar:
 | --- | --- |
 | MQ-135 gerçekten CO₂ mü ölçüyor? | Hayır; gazlara duyarlı bir dirençtir ve CO₂ eşdeğeri **tahmin** eder. Kalibrasyonla eğilimi doğru gösterir. Mutlak doğruluk için NDIR sensör (SCD40) önerilir. |
 | Neden MQTT? | Sürekli akan küçük mesajlar için hafif, düşük gecikmeli, IoT standardı; cihaz kopmasını LWT ile bildirir. |
-| Kamera görüntüsü nereye gidiyor? | Hiçbir yere; bilgisayarda anlık işlenir, yalnızca sayı yayımlanır. |
+| Kamera görüntüsü nereye gidiyor? | Hiçbir yere; bilgisayarın belleğinde anlık işlenir, yalnızca sayı yayımlanır. Görüntü işlemek yine de kişisel veri işlemedir; kurum izni alındı ve sınıfta bilgilendirme notu var. |
+| Kamera koparsa ne olur? | Servis 1 sn içinde "görüntü yok" bildirir; uygulama kişi sayısını "bilinmiyor" gösterir, eski sayıyı göstermez. Kamera gelince birkaç saniyede sayım devam eder. |
+| Karanlıkta sayım? | Kamera gece görüşüne geçer, doğruluk düşer; uygulama "Işık az, kişi sayısı güvenilir olmayabilir" uyarısı verir. |
 | Neden ESP32'de kişi sayımı yapılmadı? | Gerçek zamanlı nesne tespiti için yeterli işlem gücü ve bellek yok. |
-| İnternet giderse? | Yerel broker ile tüm sistem internetsiz çalışır. |
+| İnternet giderse? | Bulut broker (EMQX Cloud) kullanıldığında sistem durur; aynı kod yerel Mosquitto ile internetsiz de çalışır, yalnızca adres değişir. |
+| Neden bulut broker? | Uygulama okul dışından da (mobil veriyle) çalışır. Bağlantı TLS ile şifreli, her cihazın ayrı kullanıcısı var. EMQX Cloud'un ücretsiz planı bu ölçeğe yeter (aylık kotanın ~%17'si). |
+| Bulutta kişisel veri var mı? | Hayır. Buluta yalnızca sensör ölçümleri ve anonim kişi sayısı gider; kamera görüntüsü sınıftaki bilgisayardan çıkmaz. |
 | Uygulama kapalıyken uyarı gelir mi? | Uygulama açık veya arka plandayken gelir. Tamamen kapalıyken bildirim için sunucu tarafı (push) gerekir; ileride eklenebilir. |
 | Eşikler neye göre? | ASHRAE 62.1/55 (hava, konfor), WHO (gürültü), EN 12464-1 (aydınlatma). |

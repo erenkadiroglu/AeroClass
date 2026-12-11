@@ -13,6 +13,7 @@
 #include <OneWire.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <Wire.h>
 #include <time.h>
 
@@ -20,6 +21,11 @@
 #include "fan.h"
 #include "mic.h"
 #include "pins.h"
+
+// Eski config.h dosyalarında bu ayar yoktur: şifresiz bağlantı varsayılır.
+#ifndef MQTT_TLS
+#define MQTT_TLS 0
+#endif
 
 #define FW_VERSION "1.0.0"
 
@@ -34,7 +40,12 @@ DHT dht(PIN_DHT, DHT11);
 OneWire oneWire(PIN_ONEWIRE);
 DallasTemperature ds18b20(&oneWire);
 BH1750 lightMeter;
+#if MQTT_TLS
+// EMQX Cloud gibi şifreli brokerlar: sunucu sertifikası config.h'deki CA ile doğrulanır.
+WiFiClientSecure net;
+#else
 WiFiClient net;
+#endif
 PubSubClient mqtt(net);
 
 DeviceAddress dsAddr[2];
@@ -133,9 +144,17 @@ void connectMqtt() {
   if (millis() - lastTry < 3000) return;
   lastTry = millis();
 
+#if MQTT_TLS
+  // Sertifikanın geçerlilik tarihi kontrol edilebilsin diye saat NTP'den alınmış olmalı.
+  if (time(nullptr) < 1700000000) {
+    Serial.println("MQTT: saat henüz ayarlanmadı (NTP bekleniyor), şifreli bağlantı için bekleniyor");
+    return;
+  }
+#endif
+
   const String clientId = String("aeroclass-") + DEVICE_ID + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   const char *will = "{\"online\":false}";
-  Serial.printf("MQTT'ye bağlanılıyor: %s:%d\n", MQTT_HOST, MQTT_PORT);
+  Serial.printf("MQTT'ye bağlanılıyor: %s:%d%s\n", MQTT_HOST, MQTT_PORT, MQTT_TLS ? " (şifreli)" : "");
   const bool ok = strlen(MQTT_USER) > 0
                       ? mqtt.connect(clientId.c_str(), MQTT_USER, MQTT_PASS, T_STATUS.c_str(), 1, true, will)
                       : mqtt.connect(clientId.c_str(), T_STATUS.c_str(), 1, true, will);
@@ -144,7 +163,12 @@ void connectMqtt() {
     publishStatus(true);
     mqtt.subscribe(T_FAN_CMD.c_str(), 1);
   } else {
+    // -2: ağ/TLS hatası (adres, port, sertifika), 4: kullanıcı adı/şifre yanlış, 5: yetkisiz
     Serial.printf("MQTT bağlantı hatası, durum kodu %d\n", mqtt.state());
+#if MQTT_TLS
+    char err[96];
+    if (net.lastError(err, sizeof(err)) != 0) Serial.printf("TLS hatası: %s\n", err);
+#endif
   }
 }
 
@@ -248,6 +272,10 @@ void setup() {
 
   fan::begin();
 
+#if MQTT_TLS
+  net.setCACert(MQTT_CA_CERT);
+  net.setHandshakeTimeout(15);
+#endif
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
   mqtt.setCallback(onMessage);
   mqtt.setBufferSize(1024);
