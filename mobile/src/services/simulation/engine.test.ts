@@ -33,7 +33,7 @@ describe('simülasyon motoru', () => {
 
   it('yalnızca sınıftaki sensörlerin verisini üretir (kapı ve fan yok)', () => {
     const p = new SimulationEngine({ seed: 4 }).telemetryPayload();
-    assert.deepEqual(Object.keys(p).sort(), ['co2', 'device', 'hum', 'lux', 'noise', 'noisePeak', 'rssi', 'temp', 'ts', 'uptime', 'v', 'window']);
+    assert.deepEqual(Object.keys(p).sort(), ['co2', 'device', 'ductTemp', 'hum', 'lux', 'noise', 'noisePeak', 'outTemp', 'rssi', 'temp', 'ts', 'uptime', 'v', 'window']);
   });
 });
 

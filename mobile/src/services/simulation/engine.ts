@@ -45,8 +45,10 @@ export interface SimState {
   noisePeak: number;
   lux: number;
   lightsOn: boolean;
-  /** Dış hava sıcaklığı: yalnızca model içinde (açık pencerenin odayı soğutması); sensörü yoktur */
+  /** Dış ortam sıcaklığı (DS18B20 #1) */
   outTemp: number;
+  /** Menfez sıcaklığı (DS18B20 #2) */
+  ductTemp: number;
   window: boolean;
   uptime: number;
 }
@@ -108,6 +110,7 @@ export class SimulationEngine {
       lux: 420,
       lightsOn: true,
       outTemp: 9.5,
+      ductTemp: 20.6,
       window: false,
       uptime: 0,
     };
@@ -206,6 +209,10 @@ export class SimulationEngine {
     const heating = 22 + st.people * 0.05;
     const tempTarget = st.window ? heating * 0.8 + st.outTemp * 0.2 : heating;
     st.temp = approach(st.temp, tempTarget, st.window ? 0.0012 : 0.0008, dt) + (r() - 0.5) * 0.04;
+    // Menfez duvardadır: pencere kapalıyken oda sıcaklığının biraz altında, pencere açıkken hava akımıyla
+    // dış havaya doğru soğur.
+    const ductTarget = st.window ? st.temp * 0.6 + st.outTemp * 0.4 : st.temp - 1.5;
+    st.ductTemp = approach(st.ductTemp, ductTarget, st.window ? 0.004 : 0.0015, dt) + (r() - 0.5) * 0.04;
     const humTarget = 36 + st.people * 0.45 - (st.window ? 6 : 0);
     st.hum = clamp(approach(st.hum, humTarget, 0.0008, dt) + (r() - 0.5) * 0.3, 15, 90);
 
@@ -256,6 +263,8 @@ export class SimulationEngine {
       noise: r1(s.noise),
       noisePeak: r1(s.noisePeak),
       lux: Math.round(s.lux),
+      outTemp: r1(s.outTemp),
+      ductTemp: r1(s.ductTemp),
       window: s.window,
       rssi: -55 - Math.round(this.rand() * 10),
       uptime: Math.round(s.uptime),

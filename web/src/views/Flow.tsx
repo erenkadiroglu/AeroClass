@@ -125,7 +125,7 @@ function FlowDiagram() {
         {edge(CHAINS.occupancy.slice(2, 4))}
         {edge(CHAINS.command.slice(0, 2), true, 'var(--accent)')}
         {edge(CHAINS.command.slice(2, 4), true, 'var(--accent)')}
-        {box('sensors', 'Sensörler', '6 ölçüm: hava, ses, ışık, pencere')}
+        {box('sensors', 'Sensörler', 'Hava, ses, ışık, ısı, pencere')}
         {box('camera', 'Tapo C200 kamera', cam === 'no_signal' ? 'Görüntü gelmiyor' : cam === 'connecting' ? 'Bağlanılıyor…' : 'RTSP görüntü akışı', camOn)}
         {box('esp32', 'ESP32', espOn ? `${num(rate(tele, now), 1)} mesaj/sn, ${ago(tele.lastTs, now)}` : 'Veri yok', espOn)}
         {box(

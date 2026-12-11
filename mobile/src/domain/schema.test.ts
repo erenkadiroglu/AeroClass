@@ -25,10 +25,20 @@ describe('MQTT sözleşmesi', () => {
   });
 
   it('kapı ve fan alanlarını (artık sensörü yok) paketi reddetmeden yok sayar', () => {
-    const t = parseTelemetry(JSON.stringify({ ...valid, door: true, fan: { mode: 'auto', duty: 40 }, outTemp: 8, ductTemp: 19 }));
+    const t = parseTelemetry(JSON.stringify({ ...valid, door: true, fan: { mode: 'auto', duty: 40 } }));
     assert.ok(t);
     assert.equal(t.co2, 812);
-    assert.ok(!('door' in t) && !('fan' in t) && !('outTemp' in t));
+    assert.ok(!('door' in t) && !('fan' in t));
+  });
+
+  it('dış ortam ve menfez sıcaklığını (DS18B20) okur; gelmezse ya da null ise tanımsız bırakır', () => {
+    const t = parseTelemetry(JSON.stringify({ ...valid, outTemp: 8.1, ductTemp: 19.8 }))!;
+    assert.equal(t.outTemp, 8.1);
+    assert.equal(t.ductTemp, 19.8);
+    const n = parseTelemetry(JSON.stringify({ ...valid, outTemp: null }))!;
+    assert.equal(n.outTemp, undefined);
+    assert.equal(n.ductTemp, undefined);
+    assert.equal(parseTelemetry(JSON.stringify({ ...valid, ductTemp: 300 })), null);
   });
 
   it('pencere bilgisi gelmezse paketi reddetmez; önceki değeri taşır, hiç yoksa bilinmiyor', () => {

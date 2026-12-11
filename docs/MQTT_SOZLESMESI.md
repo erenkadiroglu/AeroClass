@@ -6,8 +6,8 @@ Bir tarafın içi değişse de sözleşmeye uyduğu sürece diğerleri etkilenme
 üç bileşen birlikte güncellenir ve `v` alanı artırılır. Eski istemcileri bozmayan **isteğe bağlı** alan eklemeleri
 (ör. `occupancy.lowLight`, `status.camera`, `status.paused`, `status.preview`, `cmd/vision`) sürümü değiştirmez.
 
-**Sensör kapsamı (1.3.0):** ışık (BH1750), ses (INMP441), sıcaklık ve nem (DHT11), hava kalitesi (MQ-135) ve pencere
-(MC-38). Kapı sensörü, fan ve dış ortam / menfez sıcaklığı yoktur; `door`, `fan`, `outTemp`, `ductTemp` alanları ve
+**Sensör kapsamı (1.3.0):** ışık (BH1750), ses (INMP441), sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), pencere
+(MC-38), dış ortam ısısı ve menfez sıcaklığı (2 × DS18B20). Kapı sensörü ve fan yoktur; `door` ve `fan` alanları ile
 `cmd/fan` başlığı sözleşmeden çıkarıldı. Eski bir yazılım bu alanları göndermeye devam etse de paket reddedilmez,
 alanlar sessizce yok sayılır.
 
@@ -40,6 +40,8 @@ Mobil uygulama ve web paneli broker'a **WebSocket** (EMQX Cloud: `wss://…:8084
   "noise": 52.3,
   "noisePeak": 61.0,
   "lux": 420,
+  "outTemp": 8.1,
+  "ductTemp": 19.8,
   "window": false,
   "rssi": -61,
   "uptime": 3600
@@ -58,6 +60,8 @@ Mobil uygulama ve web paneli broker'a **WebSocket** (EMQX Cloud: `wss://…:8084
 | `noise` | sayı | dB (Leq, 2 sn) | INMP441 | Hayır* |
 | `noisePeak` | sayı | dB | INMP441 | Hayır |
 | `lux` | sayı | lx | BH1750 | Hayır* |
+| `outTemp` | sayı | °C | DS18B20 #1 (dış ortam ısısı) | Hayır |
+| `ductTemp` | sayı | °C | DS18B20 #2 (menfez) | Hayır |
 | `window` | mantıksal | `true` = açık | MC-38 manyetik kontak | Hayır† |
 | `rssi` | sayı | dBm | Wi-Fi | Hayır |
 | `uptime` | sayı | sn | Firmware | Hayır |

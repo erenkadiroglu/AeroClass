@@ -34,6 +34,9 @@ export const telemetrySchema = z.object({
   noise: num.min(0).max(140).nullish(),
   noisePeak: num.min(0).max(140).nullish(),
   lux: num.min(0).max(100000).nullish(),
+  // DS18B20 ×2: dış ortam ısısı ve menfez sıcaklığı
+  outTemp: num.min(-55).max(125).nullish(),
+  ductTemp: num.min(-55).max(125).nullish(),
   // Pencere kontağı (MC-38). Kapı ve fan alanları sözleşmeden çıkarıldı; eski bir yazılım gönderse de
   // paket reddedilmez, yalnızca yok sayılır.
   window: z.boolean().nullish(),
@@ -114,6 +117,8 @@ export function parseTelemetry(raw: string, receivedAt = Date.now(), prev?: Tele
     noise: pick(d.noise, prev?.noise),
     noisePeak: d.noisePeak ?? undefined,
     lux: pick(d.lux, prev?.lux),
+    outTemp: d.outTemp ?? undefined,
+    ductTemp: d.ductTemp ?? undefined,
     window: d.window ?? prev?.window,
     rssi: d.rssi,
     uptime: d.uptime,

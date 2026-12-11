@@ -1,7 +1,7 @@
 # AeroClass
 
-**Akıllı sınıf ortam izleme sistemi.** ESP32 tabanlı sensör düğümü ışığı, sesi, sıcaklığı, nemi, hava kalitesini
-ve pencerenin açık/kapalı durumunu ölçer; kamera görüntüsünden anonim kişi sayımı yapılır. Android uygulaması ve web
+**Akıllı sınıf ortam izleme sistemi.** ESP32 tabanlı sensör düğümü ışığı, sesi, sıcaklığı, nemi, hava kalitesini,
+pencerenin açık/kapalı durumunu, dış ortam ısısını ve menfez sıcaklığını ölçer; kamera görüntüsünden anonim kişi sayımı yapılır. Android uygulaması ve web
 paneli tüm verileri gerçek zamanlı gösterir ve ortamın ne zaman havalandırılması, ne zaman sessizleşmesi gerektiğini
 kullanıcıya söyler.
 
@@ -55,7 +55,7 @@ projeksiyon için panel). İkisi aynı veri sözleşmesini, aynı değerlendirme
 
 ```mermaid
 flowchart LR
-  S[Sensörler<br/>BH1750 ışık · INMP441 ses<br/>DHT11 sıcaklık/nem · MQ-135 hava<br/>MC-38 pencere] --> E[ESP32]
+  S[Sensörler<br/>BH1750 ışık · INMP441 ses<br/>DHT11 sıcaklık/nem · MQ-135 hava<br/>MC-38 pencere · DS18B20 ısı/menfez] --> E[ESP32]
   C[Tapo C200] -->|RTSP, yerel ağ| V[Kişi sayımı<br/>YOLO11]
   E -- MQTT --> B[(Broker<br/>EMQX Cloud)]
   V -- yalnızca sayı --> B
@@ -121,9 +121,9 @@ Uygulamada **Ayarlar → MQTT broker** adresini `ws://<bilgisayar-IP>:9001` yap�
 
 Adım adım rehber: [docs/KURULUM.md](docs/KURULUM.md) · Bağlantı şeması: [docs/DONANIM.md](docs/DONANIM.md)
 
-> **Not:** Güncel sensör düğümünde kapı sensörü, fan ve DS18B20 yoktur. Repodaki `firmware/` ve DONANIM.md ilk
-> tasarıma göredir ve bu parçaları hâlâ içerir. Uygulama ve web paneli bu alanları yok saydığı için eski firmware ile
-> de sorunsuz çalışır; firmware'in sadeleştirilmesi ayrı bir iş olarak bekliyor.
+> **Not:** Güncel sensör düğümünde kapı sensörü ve fan yoktur. Repodaki `firmware/` ve DONANIM.md ilk tasarıma
+> göredir ve bu iki parçayı hâlâ içerir. Uygulama ve web paneli `door` / `fan` alanlarını yok saydığı için eski
+> firmware ile de sorunsuz çalışır; firmware'in sadeleştirilmesi ayrı bir iş olarak bekliyor.
 
 ## APK üretimi
 

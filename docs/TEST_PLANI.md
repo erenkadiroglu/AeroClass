@@ -70,6 +70,7 @@ npm test
 | BH1750 | Sensörü elle kapat / fenerle aydınlat | < 10 lx / > 1000 lx | |
 | DHT11 | Avuç içine al | Sıcaklık ve nem yükselir | |
 | INMP441 | Sessiz oda / el çırpma, telefon ses ölçerle karşılaştır | Fark < 5 dB | |
+| DS18B20 ×2 | Sırayla elle ısıt | Doğru alan (dış ortam ısısı / menfez) değişir | |
 | MQ-135 | Isınma sonrası nefes ver | CO₂ belirgin yükselir, sonra düşer | |
 | MC-38 pencere | Mıknatısı ayır | Uygulamada ve panelde 2 sn içinde "Açık" | |
 | Wi-Fi kopması | Hotspot'u kapat-aç | ESP32 kendiliğinden yeniden bağlanır | |

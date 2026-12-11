@@ -6,8 +6,9 @@
 /**
  * ESP32'den gelen tek bir ölçüm paketi (normalize edilmiş hâli).
  *
- * Sınıftaki sensörler: sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), ses (INMP441), ışık (BH1750) ve
- * pencere (MC-38 manyetik kontak). Kapı sensörü ve fan yoktur; bu alanlar gelse de yok sayılır.
+ * Sınıftaki sensörler: sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), ses (INMP441), ışık (BH1750),
+ * pencere (MC-38 manyetik kontak), dış ortam ısısı ve menfez sıcaklığı (2 × DS18B20). Kapı sensörü ve fan
+ * yoktur; bu alanlar gelse de yok sayılır.
  */
 export interface Telemetry {
   /** Ölçüm zamanı (ms, epoch). Cihaz saati yoksa alış zamanı kullanılır. */
@@ -27,6 +28,10 @@ export interface Telemetry {
   noisePeak?: number;
   /** Aydınlık, lx (BH1750) */
   lux: number;
+  /** Dış ortam sıcaklığı (ısı), °C (DS18B20 #1, pencereden dışarıda) */
+  outTemp?: number;
+  /** Havalandırma menfezi sıcaklığı, °C (DS18B20 #2) */
+  ductTemp?: number;
   /** Pencere açık mı (MC-38). Sensör henüz bildirmediyse tanımsız. */
   window?: boolean;
   /** Wi-Fi sinyal gücü, dBm */

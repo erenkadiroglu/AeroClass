@@ -7,7 +7,8 @@ broker'ına bağlanır, aynı veri sözleşmesini ([MQTT_SOZLESMESI.md](../docs/
 değerlendirme kurallarını (ortam skoru, öneriler, uyarılar) kullanır. Telefon ve web aynı anda açık olabilir;
 birinden duraklatılan kişi sayımı diğerinde de "Sayım duraklatıldı" olarak görünür.
 
-Ölçülenler: ışık, ses, sıcaklık, nem, hava kalitesi (CO₂ eşdeğeri), pencere ve kamerayla kişi sayısı. Kapı sensörü
+Ölçülenler: ışık, ses, sıcaklık, nem, hava kalitesi (CO₂ eşdeğeri), pencere, dış ortam ısısı, menfez sıcaklığı ve
+kamerayla kişi sayısı. Kapı sensörü
 ve fan yoktur.
 
 ## Ekranlar

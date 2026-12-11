@@ -22,8 +22,8 @@ Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar
 
 - **Depo yapısı Mobil / Web olarak ikiye ayrıldı:** mobil uygulama `app/` yerine `mobile/` klasöründe; web paneli
   `web/` klasöründe. Komutlar `cd mobile` ile çalıştırılır.
-- **Sensör kapsamı:** ışık, ses, sıcaklık, nem, hava kalitesi ve pencere. **Kapı sensörü ve fan yok.** Veri
-  sözleşmesinden `door`, `fan`, `outTemp`, `ductTemp` alanları ve `cmd/fan` başlığı çıkarıldı; eski firmware bu
+- **Sensör kapsamı:** pencere, ısı (dış ortam), ışık, ses, sıcaklık ve nem, hava kalitesi ve menfez sıcaklığı.
+  **Kapı sensörü ve fan yok.** Veri sözleşmesinden `door`, `fan` alanları ve `cmd/fan` başlığı çıkarıldı; eski firmware bu
   alanları gönderse de paket reddedilmez, alanlar yok sayılır. `window` isteğe bağlı oldu (gelmezse "—").
 - Fan denetimi, kapı/fan kutucukları ve krokideki fan/kapı durumu kaldırıldı; simülasyon yalnızca pencereyle
   havalandırır.

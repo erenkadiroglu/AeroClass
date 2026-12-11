@@ -121,9 +121,10 @@ Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kıs
 
 ### Sensör kapsamı
 
-Işık (BH1750), ses (INMP441), sıcaklık ve nem (DHT11), hava kalitesi (MQ-135) ve pencere (MC-38). Kapı sensörü ve
-fan yoktur; havalandırma önerileri pencereye göre verilir. Sözleşme eski alanları (`door`, `fan`, `outTemp`,
-`ductTemp`) reddetmez, yok sayar; bu yüzden eski firmware'le de çalışılabilir.
+Işık (BH1750), ses (INMP441), sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), pencere (MC-38), dış ortam ısısı ve
+menfez sıcaklığı (2 × DS18B20). Kapı sensörü ve fan yoktur; havalandırma önerileri pencereye ve dış ortam ısısına
+göre verilir (ör. dışarısı soğuksa havalandırma bitince "pencereyi kapatın"). Sözleşme eski alanları (`door`, `fan`)
+reddetmez, yok sayar; bu yüzden eski firmware'le de çalışılabilir.
 
 ### Görsel dil
 

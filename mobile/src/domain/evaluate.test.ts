@@ -47,6 +47,20 @@ describe('evaluate', () => {
     assert.ok(!run({ window: true, co2: 950, temp: 20.5 }).advice.some((a) => a.id === 'window-close'));
   });
 
+  it('dışarısı soğuksa havalandırma bitince sınıf henüz soğumadan pencereyi kapatmayı önerir', () => {
+    const ev = run({ window: true, co2: 520, temp: 23, outTemp: 6 });
+    const a = ev.advice.find((x) => x.id === 'window-close');
+    assert.ok(a);
+    assert.match(a.detail, /Dışarısı 6/);
+    assert.ok(!run({ window: true, co2: 520, temp: 23, outTemp: 18 }).advice.some((x) => x.id === 'window-close'));
+  });
+
+  it('sınıf sıcak ve dışarısı serinse pencereyi açmayı önerir', () => {
+    const a = run({ window: false, temp: 27.5, outTemp: 15 }).advice.find((x) => x.id === 'temp-high');
+    assert.ok(a);
+    assert.match(a.detail, /Dışarısı 15/);
+  });
+
   it('boş sınıfta açık pencereyi hatırlatır', () => {
     assert.ok(run({ window: true }, 0).advice.some((a) => a.id === 'empty-window'));
     assert.ok(!run({ window: false }, 0).advice.some((a) => a.id === 'empty-window'));

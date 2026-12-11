@@ -219,14 +219,17 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
     });
   }
 
-  // Havalandırma tamamlandı, pencere hâlâ açık ve sınıf soğumaya başladı
-  if (ok('co2') && ok('temp') && t.window && t.co2 < th.co2Warn - 300 && t.temp < th.tempMin + 1.5) {
+  // Havalandırma tamamlandı, pencere hâlâ açık; sınıf soğumaya başladı ya da dışarısı soğuk
+  const coldOutside = t.outTemp !== undefined && t.outTemp < 12;
+  if (ok('co2') && ok('temp') && t.window && t.co2 < th.co2Warn - 300 && (t.temp < th.tempMin + 1.5 || coldOutside)) {
     advice.push({
       id: 'window-close',
       severity: 'warning',
       icon: 'window-closed-variant',
       title: 'Pencereyi kapatabilirsiniz',
-      detail: `Hava tazelendi (${fmt(t.co2)} ppm) ve sınıf soğuyor (${fmt(t.temp, 1)} °C). Açık pencere ısı kaybına yol açıyor.`,
+      detail: coldOutside
+        ? `Hava tazelendi (${fmt(t.co2)} ppm). Dışarısı ${fmt(t.outTemp!, 1)} °C; açık pencere ısı kaybına yol açıyor.`
+        : `Hava tazelendi (${fmt(t.co2)} ppm) ve sınıf soğuyor (${fmt(t.temp, 1)} °C). Açık pencere ısı kaybına yol açıyor.`,
     });
   }
 
@@ -264,7 +267,9 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       title: 'Sınıf çok sıcak',
       detail: t.window
         ? `${fmt(t.temp, 1)} °C. Kaloriferi kısın ya da güneş alan perdeleri kapatın.`
-        : `${fmt(t.temp, 1)} °C. Kısa süreli havalandırma, kaloriferi kısmak ya da güneş alan perdeleri kapatmak odayı serinletir.`,
+        : t.outTemp !== undefined && t.outTemp < t.temp - 3
+          ? `${fmt(t.temp, 1)} °C. Dışarısı ${fmt(t.outTemp, 1)} °C; pencereyi kısa süre açmak odayı serinletir.`
+          : `${fmt(t.temp, 1)} °C. Kısa süreli havalandırma, kaloriferi kısmak ya da güneş alan perdeleri kapatmak odayı serinletir.`,
     });
   } else if (t.temp < th.tempMin) {
     advice.push({
@@ -324,7 +329,9 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: 'warning',
       icon: 'window-open-variant',
       title: 'Boş sınıfta pencere açık',
-      detail: 'Çıkarken pencereyi kapatmayı unutmayın.',
+      detail: coldOutside
+        ? `Dışarısı ${fmt(t.outTemp!, 1)} °C. Çıkarken pencereyi kapatmayı unutmayın; sınıf boşuna soğuyor.`
+        : 'Çıkarken pencereyi kapatmayı unutmayın.',
     });
   }
 

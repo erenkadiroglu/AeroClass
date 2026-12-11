@@ -163,7 +163,7 @@ export function FlowDiagram() {
             {edge(CHAINS.occupancy.slice(2, 4))}
             {edge(CHAINS.command.slice(0, 2), true, c.accent)}
             {edge(CHAINS.command.slice(2, 4), true, c.accent)}
-            {box('sensors', 'Sensörler', '6 ölçüm: hava, ses, ışık, pencere', undefined)}
+            {box('sensors', 'Sensörler', 'Hava, ses, ışık, ısı, pencere', undefined)}
             {box(
               'camera',
               'Tapo C200 kamera',

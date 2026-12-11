@@ -215,6 +215,8 @@ export default function Dashboard() {
 
       <Section title="Diğer ölçümler">
         <View style={styles.facts}>
+          <Fact label="Dış ortam ısısı" value={t?.outTemp !== undefined ? `${num(t.outTemp, 1)} °C` : '—'} />
+          <Fact label="Menfez sıcaklığı" value={t?.ductTemp !== undefined ? `${num(t.ductTemp, 1)} °C` : '—'} />
           <Fact label="Tepe ses seviyesi" value={t?.noisePeak !== undefined ? `${num(t.noisePeak)} dB` : '—'} />
           <Fact
             label="Kamera tespit güveni"
