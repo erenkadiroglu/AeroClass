@@ -1,7 +1,8 @@
 import mqtt, { type MqttClient } from 'mqtt';
 
-import { encodeFanCommand, topics } from '@/domain/schema';
-import type { FanCommand } from '@/domain/types';
+import { explainMqttError } from '@/domain/broker';
+import { encodeFanCommand, encodeVisionCommand, topics } from '@/domain/schema';
+import type { FanCommand, VisionCommand } from '@/domain/types';
 
 import type { DataSource, DataSourceHandlers, MqttConfig } from './types';
 
@@ -51,7 +52,7 @@ export class MqttDataSource implements DataSource {
     });
     client.on('reconnect', () => handlers.onConnection('reconnecting', this.cfg.url));
     client.on('offline', () => handlers.onConnection('offline', 'Broker ile bağlantı koptu'));
-    client.on('error', (err) => handlers.onConnection('error', err.message));
+    client.on('error', (err) => handlers.onConnection('error', explainMqttError(err.message)));
     client.on('message', (topic, payload) => {
       handlers.onMessage({ topic, payload: payload.toString(), receivedAt: Date.now(), direction: 'in' });
     });
@@ -76,5 +77,14 @@ export class MqttDataSource implements DataSource {
     }
     this.client.publish(this.t.fanCommand, payload, { qos: 1 });
     this.handlers?.onMessage({ topic: this.t.fanCommand, payload, receivedAt: Date.now(), direction: 'out' });
+  }
+
+  sendVisionCommand(cmd: VisionCommand): boolean {
+    if (!this.client?.connected) return false;
+    const payload = encodeVisionCommand(cmd);
+    // Retained: servis o an kapalı olsa da açıldığında son tercihi broker'dan alır.
+    this.client.publish(this.t.visionCommand, payload, { qos: 1, retain: true });
+    this.handlers?.onMessage({ topic: this.t.visionCommand, payload, receivedAt: Date.now(), direction: 'out' });
+    return true;
   }
 }

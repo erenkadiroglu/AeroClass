@@ -48,7 +48,7 @@ let timers: ReturnType<typeof setInterval>[] = [];
 client.on('connect', () => {
   console.log(`Bağlandı: ${url}\nBaşlık kökü: ${t.base}\nSenaryo: ${scenario}\n`);
   client.publish(t.statusOf('esp32'), JSON.stringify({ online: true, ip: '127.0.0.1', fw: '1.0.0-sim' }), { retain: true, qos: 1 });
-  client.publish(t.statusOf('vision'), JSON.stringify({ online: true, fw: 'yolo11n-sim' }), { retain: true, qos: 1 });
+  client.publish(t.statusOf('vision'), JSON.stringify({ online: true, fw: 'yolo11n-sim', camera: 'ok' }), { retain: true, qos: 1 });
   client.subscribe(t.fanCommand, { qos: 1 });
 
   timers.forEach(clearInterval);

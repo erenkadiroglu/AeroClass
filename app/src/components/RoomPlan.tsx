@@ -26,13 +26,15 @@ export interface RoomPlanProps {
   pulseKey?: number;
   cameraOnline?: boolean;
   sensorOnline?: boolean;
+  /** Kişi sayısı bilinmiyorsa nedeni (ör. "Kamera görüntüsü yok"); koltuklar soluk çizilir, sınıf boş gibi görünmez */
+  peopleNote?: string;
 }
 
 /**
  * Sınıfın üstten görünüşlü canlı krokisi: oturan kişiler, pencere ve kapı durumu,
  * fanın dönüş hızı ve sensör düğümü. Panelin ana öğesidir.
  */
-export function RoomPlan({ people, window: windowOpen, door, fanDuty = 0, air, pulseKey, cameraOnline, sensorOnline }: RoomPlanProps) {
+export function RoomPlan({ people, window: windowOpen, door, fanDuty = 0, air, pulseKey, cameraOnline, sensorOnline, peopleNote }: RoomPlanProps) {
   const c = useTheme();
   const [w, setW] = useState(0);
   const scale = w / VB_W;
@@ -66,6 +68,7 @@ export function RoomPlan({ people, window: windowOpen, door, fanDuty = 0, air, p
   }, [pulseKey, reduceMotion, pulse]);
 
   const ink = c.chalk;
+  const unknown = people === undefined && !!peopleNote;
   const seated = Math.min(people ?? 0, SEATS);
   const overflow = Math.max(0, (people ?? 0) - SEATS);
   const floor = air ? c.statusSoft[air] : 'transparent';
@@ -86,7 +89,16 @@ export function RoomPlan({ people, window: windowOpen, door, fanDuty = 0, air, p
       seats.push(
         <G key={i}>
           {col % 2 === 0 ? <Line x1={x - 9} x2={x + dx + 9} y1={y - 10} y2={y - 10} stroke={ink} strokeOpacity={0.45} strokeWidth={2} strokeLinecap="round" /> : null}
-          <Circle cx={x} cy={y} r={6.5} fill={filled ? ink : 'none'} stroke={ink} strokeOpacity={filled ? 1 : 0.35} strokeWidth={1.2} />
+          <Circle
+            cx={x}
+            cy={y}
+            r={6.5}
+            fill={filled ? ink : 'none'}
+            stroke={ink}
+            strokeOpacity={unknown ? 0.15 : filled ? 1 : 0.35}
+            strokeDasharray={unknown ? '2 2' : undefined}
+            strokeWidth={1.2}
+          />
         </G>,
       );
     }
@@ -117,7 +129,7 @@ export function RoomPlan({ people, window: windowOpen, door, fanDuty = 0, air, p
       style={[styles.frame, { backgroundColor: c.surface, borderColor: c.line }]}
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       accessible
-      accessibilityLabel={`Sınıf krokisi. ${people ?? 'Bilinmeyen sayıda'} kişi, pencere ${windowOpen ? 'açık' : 'kapalı'}, kapı ${door ? 'açık' : 'kapalı'}, fan yüzde ${Math.round(fanDuty)}.`}
+      accessibilityLabel={`Sınıf krokisi. ${people !== undefined ? `${people} kişi` : `Kişi sayısı bilinmiyor${peopleNote ? ` (${peopleNote})` : ''}`}, pencere ${windowOpen ? 'açık' : 'kapalı'}, kapı ${door ? 'açık' : 'kapalı'}, fan yüzde ${Math.round(fanDuty)}.`}
     >
       {w > 0 ? (
         <Svg width={w} height={(w * VB_H) / VB_W} viewBox={`0 0 ${VB_W} ${VB_H}`}>
@@ -174,6 +186,17 @@ export function RoomPlan({ people, window: windowOpen, door, fanDuty = 0, air, p
           <SvgText x={esp.x} y={esp.y + 3.5} fontSize={8} fill={c.text} textAnchor="middle" fontFamily={font.semibold}>
             ESP32
           </SvgText>
+          {unknown ? (
+            <G>
+              <Rect x={108} y={120} width={188} height={34} rx={6} fill={c.raised} stroke={c.line} strokeWidth={1} />
+              <SvgText x={202} y={134} fontSize={11} fill={c.text} textAnchor="middle" fontFamily={font.semibold}>
+                Kişi sayısı bilinmiyor
+              </SvgText>
+              <SvgText x={202} y={147} fontSize={9} fill={c.textDim} textAnchor="middle" fontFamily={font.medium}>
+                {peopleNote}
+              </SvgText>
+            </G>
+          ) : null}
           {overflow > 0 ? (
             <SvgText x={ROOM.x + 10} y={ROOM.y + ROOM.h - 8} fontSize={11} fill={c.status.serious} fontFamily={font.semibold}>
               {`+${overflow} ayakta`}

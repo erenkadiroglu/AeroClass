@@ -1,0 +1,19 @@
+# AeroClass kişi sayım servisi — Linux (systemd) birimi
+# Kurulum (yolu kendi kurulumunuza göre düzeltin):
+#   sudo cp scripts/aeroclass-vision.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now aeroclass-vision
+#   journalctl -u aeroclass-vision -f      # günlükleri izle
+[Unit]
+Description=AeroClass kisi sayim servisi (Tapo C200 + YOLO + MQTT)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/AeroClass/vision
+ExecStart=/opt/AeroClass/vision/.venv/bin/python person_counter.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -7,6 +7,7 @@ import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { Txt } from '@/components/Txt';
 import { METRIC_ORDER } from '@/domain/metrics';
+import { useOccupancy } from '@/hooks/useOccupancy';
 import { RANGES, type RangeKey } from '@/hooks/useSeries';
 import { useLive } from '@/store/live';
 import { space } from '@/theme/tokens';
@@ -14,9 +15,9 @@ import { space } from '@/theme/tokens';
 export default function Trends() {
   const [range, setRange] = useState<RangeKey>('5m');
   const t = useLive((s) => s.telemetry);
-  const o = useLive((s) => s.occupancy);
+  const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
-  const values = { co2: t?.co2, temp: t?.temp, hum: t?.hum, noise: t?.noise, lux: t?.lux, people: o?.count };
+  const values = { co2: t?.co2, temp: t?.temp, hum: t?.hum, noise: t?.noise, lux: t?.lux, people: occ.people };
 
   return (
     <Screen title="Grafikler" subtitle="Grafiğe dokunup kaydırarak değerleri okuyun" right={<ConnectionBadge />}>

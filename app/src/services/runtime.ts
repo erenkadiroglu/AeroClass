@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { evaluate } from '@/domain/evaluate';
 import { parseOccupancy, parseStatus, parseTelemetry } from '@/domain/schema';
 import { severityRank } from '@/domain/metrics';
-import type { Channel, FanCommand, MetricKey, NodeId } from '@/domain/types';
+import type { Channel, FanCommand, MetricKey, NodeId, VisionCommand } from '@/domain/types';
 import type { Scenario } from '@/services/simulation/engine';
 import { useLive, type Point } from '@/store/live';
 import { useSettings } from '@/store/settings';
@@ -80,7 +80,7 @@ function reevaluate() {
   const live = useLive.getState();
   const { thresholds, notifications } = useSettings.getState();
   const now = Date.now();
-  const ev = evaluate({ telemetry: live.telemetry, occupancy: live.occupancy, thresholds, now });
+  const ev = evaluate({ telemetry: live.telemetry, occupancy: live.occupancy, vision: live.nodes.vision, thresholds, now });
   live.setEvaluation(ev);
 
   // Uyarı üretimi: yalnızca ciddi ve kritik durumlar, belirli bir süre devam ederse.
@@ -179,6 +179,9 @@ function checkNodes() {
   const now = Date.now();
   (['esp32', 'vision'] as const).forEach((id) => {
     const n = live.nodes[id];
+    // Kamera görüntüsü yokken servis bilerek sayı göndermez; bu bir çökme değildir. Servisin gerçekten
+    // kapandığını broker LWT ile bildirir.
+    if (id === 'vision' && ((n?.camera && n.camera !== 'ok') || n?.paused)) return;
     const lastData = id === 'esp32' ? live.telemetry?.ts : live.occupancy?.ts;
     if (n?.online && lastData && now - lastData > NODE_TIMEOUT_MS) live.setNode(id, { ...n, online: false, ts: now });
   });
@@ -212,6 +215,11 @@ export function stopRuntime() {
 
 export function sendFanCommand(cmd: FanCommand) {
   source?.sendFanCommand(cmd);
+}
+
+/** Kişi sayımını duraklatır / sürdürür. Broker bağlantısı yoksa false döner. */
+export function sendVisionCommand(cmd: VisionCommand): boolean {
+  return source?.sendVisionCommand(cmd) ?? false;
 }
 
 export function setScenario(s: Scenario) {

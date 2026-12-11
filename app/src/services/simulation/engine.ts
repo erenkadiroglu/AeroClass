@@ -14,7 +14,7 @@
 
 export type Phase = 'lesson' | 'break' | 'empty';
 
-export type Scenario = 'auto' | 'lesson' | 'break' | 'stuffy' | 'noisy' | 'ventilate' | 'empty';
+export type Scenario = 'auto' | 'lesson' | 'break' | 'stuffy' | 'noisy' | 'ventilate' | 'empty' | 'camera-lost' | 'dark';
 
 export const SCENARIOS: { key: Scenario; label: string; description: string }[] = [
   { key: 'auto', label: 'Doğal akış', description: 'Ders, teneffüs ve boş sınıf evreleri sırayla döner.' },
@@ -24,6 +24,8 @@ export const SCENARIOS: { key: Scenario; label: string; description: string }[] 
   { key: 'noisy', label: 'Gürültülü sınıf', description: 'Ses seviyesi kritik eşiğin üstünde.' },
   { key: 'ventilate', label: 'Havalandırma', description: 'Pencere açık, fan tam devirde; CO₂ hızla düşer.' },
   { key: 'empty', label: 'Boş sınıf', description: 'Kimse yok, ışıklar açık unutulmuş.' },
+  { key: 'camera-lost', label: 'Kamera koptu', description: 'Kameradan görüntü gelmiyor; kişi sayısı "bilinmiyor" olarak gösterilir.' },
+  { key: 'dark', label: 'Karanlık sınıf', description: 'Işıklar kapalı, perdeler çekili; kamera gece görüşünde, sayım güvenilirliği düşük.' },
 ];
 
 export interface SimState {
@@ -150,6 +152,13 @@ export class SimulationEngine {
         st.fanMode = 'manual';
         st.fanDuty = 100;
         break;
+      case 'dark':
+        st.lightsOn = false;
+        st.lux = Math.min(st.lux, 15); // Işık anında söner
+        break;
+      case 'camera-lost':
+        // Fiziksel ortam değişmez; yalnızca kişi sayım mesajları kesilir (veri kaynağı yönetir).
+        break;
       case 'empty':
         st.people = Math.min(st.people, 3);
         st.window = false;
@@ -242,8 +251,10 @@ export class SimulationEngine {
 
     // — Aydınlık
     const h = st.envClock / 3600;
-    const daylight = h > 7 && h < 18 ? Math.sin(((h - 7) / 11) * Math.PI) * 260 : 0;
-    if (st.scenario !== 'empty') st.lightsOn = st.people > 0 || phase === 'break';
+    const sun = h > 7 && h < 18 ? Math.sin(((h - 7) / 11) * Math.PI) * 260 : 0;
+    const daylight = st.scenario === 'dark' ? sun * 0.05 : sun; // karanlık senaryo: perdeler çekili
+    if (st.scenario === 'dark') st.lightsOn = false;
+    else if (st.scenario !== 'empty') st.lightsOn = st.people > 0 || phase === 'break';
     st.lux = clamp(approach(st.lux, daylight + (st.lightsOn ? 330 : 0) + 8, 0.5, dtReal) + (r() - 0.5) * 3, 0, 2000);
   }
 
@@ -289,13 +300,16 @@ export class SimulationEngine {
 
   /** Görüntü işleme servisinin `occupancy` başlığına gönderdiği ham mesaj. */
   occupancyPayload(now = Date.now()) {
+    // Kamera ~30 lx altında gece görüşüne (kızılötesi) geçer; tespit güveni düşer.
+    const lowLight = this.state.lux < 30;
     return {
       v: 1,
       ts: Math.round(now / 1000),
       count: this.state.people,
-      confidence: Math.round((0.78 + this.rand() * 0.15) * 100) / 100,
-      fps: Math.round((8 + this.rand() * 4) * 10) / 10,
+      confidence: Math.round(((lowLight ? 0.5 : 0.78) + this.rand() * 0.15) * 100) / 100,
+      fps: Math.round((1.8 + this.rand() * 0.3) * 10) / 10,
       source: 'tapo-c200-sim',
+      lowLight,
     };
   }
 }

@@ -2,7 +2,8 @@
 
 Uygulama, ESP32 sensör düğümü ve kişi sayım servisi birbirine yalnızca bu sözleşme üzerinden bağlıdır.
 Bir tarafın içi değişse de sözleşmeye uyduğu sürece diğerleri etkilenmez. Sözleşmede değişiklik yapılacaksa
-üç bileşen birlikte güncellenir ve `v` alanı artırılır.
+üç bileşen birlikte güncellenir ve `v` alanı artırılır. Eski istemcileri bozmayan **isteğe bağlı** alan eklemeleri
+(ör. `occupancy.lowLight`, `status.camera`, `status.paused`, `cmd/vision`) sürümü değiştirmez.
 
 ## Başlıklar
 
@@ -15,6 +16,7 @@ Tüm başlıklar `<önek>/<sınıf>/` kökü altındadır. Varsayılan: `aerocla
 | `…/status/esp32` | ESP32 (LWT) | Uygulama | 1 | **Evet** | Bağlanınca / kopunca |
 | `…/status/vision` | Kişi sayım servisi (LWT) | Uygulama | 1 | **Evet** | Bağlanınca / kopunca |
 | `…/cmd/fan` | Uygulama | ESP32 | 1 | Hayır | Kullanıcı değiştirdikçe |
+| `…/cmd/vision` | Uygulama | Kişi sayım servisi | 1 | **Evet** | Kullanıcı değiştirdikçe |
 
 Telefon broker'a **WebSocket** (`ws://…:9001` veya `wss://…:8884/mqtt`), cihazlar **TCP** (`1883`) ile bağlanır.
 
@@ -76,27 +78,52 @@ sapıyorsa uygulama mesajın alındığı anı kullanır.
 ## `occupancy`
 
 ```json
-{ "v": 1, "ts": 1764590000, "count": 17, "confidence": 0.82, "fps": 9.6, "source": "tapo-c200" }
+{ "v": 1, "ts": 1764590000, "count": 17, "confidence": 0.82, "fps": 2.0, "source": "tapo-c200", "lowLight": false }
 ```
 
 | Alan | Tip | Açıklama |
 | --- | --- | --- |
-| `count` | tamsayı (0–500) | Kişi sayısı (son birkaç karenin medyanı) — **zorunlu** |
-| `confidence` | 0–1 | Tespitlerin ortalama güven skoru |
-| `fps` | sayı | Görüntü işleme hızı |
+| `count` | tamsayı (0–500) | Kişi sayısı (son 10 saniyenin medyanı) — **zorunlu** |
+| `confidence` | 0–1 | Tespitlerin ortalama güven skoru. Karede kimse yoksa **gönderilmez**. |
+| `fps` | sayı | Görüntü işleme hızı (kare/sn) |
 | `source` | metin | Kamera kimliği |
+| `lowLight` | mantıksal | Kamera gece görüşünde (kızılötesi) ya da ortam çok karanlık; sayım güvenilirliği düşük |
+
+Servis bu mesajı yalnızca kameradan **taze** görüntü gelirken gönderir. Kamera koptuğunda veya akış 5 sn'den uzun
+donduğunda yayın durur ve `status/vision` içindeki `camera` alanı `no_signal` olur.
 
 ## `status/<düğüm>`
 
 ```json
 { "online": true, "ip": "192.168.1.42", "fw": "1.0.0" }
+{ "online": true, "fw": "yolo11s-960", "camera": "ok", "paused": false, "roi": true }
 ```
+
+`camera` yalnızca `status/vision` mesajında bulunur:
+
+| Değer | Anlamı | Uygulamanın davranışı |
+| --- | --- | --- |
+| `connecting` | Servis yeni açıldı, kameraya bağlanıyor | Kişi sayısı "—" |
+| `ok` | Görüntü geliyor | Kişi sayısı gösterilir |
+| `no_signal` | Kamera kapalı, ağ koptu ya da akış dondu | Kişi sayısı "bilinmiyor"; "Kamera görüntüsü alınamıyor" uyarısı |
+
+`status/vision` ayrıca şu isteğe bağlı alanları taşır:
+
+| Alan | Anlamı |
+| --- | --- |
+| `paused` | `true`: sayım uygulamadan duraklatıldı (`cmd/vision`). Görüntü işlenmez, `occupancy` yayımlanmaz. Bir arıza değildir; uygulama uyarı üretmez, "Sayım duraklatıldı" gösterir. |
+| `roi` | `true`: sayım alanı çizilmiş, yalnızca o alandaki kişiler sayılır. `false`: tüm görüntü sayılır. |
+
+Servis kamera durumu her değiştiğinde bu mesajı (retained) yeniden yayımlar. Bilinmeyen bir `camera` değeri paketi
+geçersiz kılmaz; uygulama onu yok sayar. `camera` alanı olmayan eski servis sürümleri de geçerlidir.
 
 Cihaz bağlanınca `online: true` mesajını **retained** olarak yayımlar. Broker'a bağlanırken LWT (Last Will)
 olarak `{"online": false}` bırakır; cihaz beklenmedik şekilde koparsa broker bu mesajı kendisi yayımlar.
 Basit istemciler düz metin `online` / `offline` da gönderebilir.
 
-Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul eder.
+Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul eder. Kamera `no_signal` iken kişi sayım
+servisine bu kural uygulanmaz (servis bilerek sayı göndermiyordur; gerçekten çökerse LWT gelir). Kişi sayısının
+kendisi 15 saniyeden eskiyse bayat sayılır ve gösterilmez.
 
 ## `cmd/fan`
 
@@ -111,6 +138,23 @@ Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul
 
 ESP32 komutu uyguladıktan sonra yeni durumu bir sonraki `telemetry` paketindeki `fan` alanıyla bildirir;
 uygulama ekranı bu geri bildirime göre günceller (komutun gerçekten uygulandığı böylece doğrulanır).
+
+## `cmd/vision`
+
+```json
+{ "v": 1, "paused": true }
+```
+
+Kişi sayımını duraklatır (`true`) ya da sürdürür (`false`). Uygulamadaki **Ayarlar › Kamera ve kişi sayımı**
+ekranından gönderilir. Sınav, birebir görüşme gibi durumlarda görüntü işlemeyi durdurmak içindir (gizlilik).
+
+- **Retained** gönderilir: servis o an kapalı olsa da, ya da bilgisayar yeniden başlasa da, açıldığında son tercihi
+  broker'dan alır.
+- Servis komutu uyguladığında `status/vision` mesajını `paused` alanıyla yeniden yayımlar; uygulama komutun
+  ulaştığını bu onaydan anlar (8 sn içinde onay gelmezse kullanıcıya bildirir).
+- Biçimi hatalı komut yok sayılır; servis olduğu gibi devam eder.
+- Duraklatılmışken kamera bağlantısı açık kalır (sürdürülünce beklemeden başlasın diye), ama kareler işlenmez ve hiçbir
+  yere gönderilmez.
 
 ## Elle deneme
 

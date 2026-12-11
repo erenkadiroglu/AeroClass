@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { FanCommand, NodeStatus, Occupancy, Telemetry } from './types';
+import type { CameraState, FanCommand, NodeStatus, Occupancy, Telemetry, VisionCommand } from './types';
 
 /**
  * MQTT veri sözleşmesi (v1). Donanım tarafındaki yazılımlar bu biçime uymalıdır.
@@ -17,6 +17,7 @@ export const topics = (prefix: string, roomId: string) => {
     status: `${base}/status/+`,
     statusOf: (node: string) => `${base}/status/${node}`,
     fanCommand: `${base}/cmd/fan`,
+    visionCommand: `${base}/cmd/vision`,
   };
 };
 
@@ -56,12 +57,23 @@ export const occupancySchema = z.object({
   confidence: num.min(0).max(1).optional(),
   fps: num.min(0).optional(),
   source: z.string().max(64).optional(),
+  lowLight: z.boolean().optional(),
 });
+
+const CAMERA_STATES: readonly CameraState[] = ['ok', 'connecting', 'no_signal'];
 
 export const statusSchema = z.object({
   online: z.boolean(),
   ip: z.string().max(64).optional(),
   fw: z.string().max(32).optional(),
+  // Bilinmeyen bir değer (ileriki bir servis sürümü) paketi geçersiz kılmaz; yalnızca yok sayılır.
+  camera: z
+    .string()
+    .max(32)
+    .optional()
+    .transform((v): CameraState | undefined => (CAMERA_STATES as readonly string[]).includes(v ?? '') ? (v as CameraState) : undefined),
+  paused: z.boolean().optional(),
+  roi: z.boolean().optional(),
 });
 
 export const fanCommandSchema = z.object({
@@ -131,6 +143,11 @@ export function parseStatus(raw: string, receivedAt = Date.now()): NodeStatus | 
   const r = statusSchema.safeParse(parseJson(raw));
   if (!r.success) return null;
   return { ...r.data, ts: receivedAt };
+}
+
+/** Sayımı duraklat / sürdür. Retained gönderilir: servis yeniden başlasa da son tercih korunur. */
+export function encodeVisionCommand(cmd: VisionCommand): string {
+  return JSON.stringify({ v: CONTRACT_VERSION, paused: cmd.paused === true });
 }
 
 export function encodeFanCommand(cmd: FanCommand): string {

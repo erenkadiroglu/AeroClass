@@ -80,3 +80,58 @@ describe('ortam skoru', () => {
     assert.ok((ev.score ?? 100) <= 45);
   });
 });
+
+describe('evaluate — kamera ve kişi sayımı', () => {
+  const vision = { online: true, ts: now, camera: 'ok' as const };
+  const runCam = (camera: 'ok' | 'no_signal', people: number, lowLight = false) =>
+    evaluate({
+      telemetry: { ...base, lux: 450 },
+      occupancy: { ts: now - 1000, count: people, lowLight },
+      vision: { ...vision, camera },
+      thresholds: DEFAULT_THRESHOLDS,
+      now,
+    });
+
+  it('kamera görüntüsü yokken uyarır ve kişi sayısını kullanmaz', () => {
+    const ev = runCam('no_signal', 0);
+    assert.ok(ev.advice.some((a) => a.id === 'camera-lost'));
+    assert.equal(ev.metric.people, undefined);
+    // Son sayı 0 olsa bile "sınıf boş, ışıklar açık" denmemeli: kişi sayısı bilinmiyor.
+    assert.ok(!ev.advice.some((a) => a.id === 'empty-lights'));
+  });
+
+  it('kamera varken boş sınıf önerisi çalışır', () => {
+    assert.ok(runCam('ok', 0).advice.some((a) => a.id === 'empty-lights'));
+  });
+
+  it('kapasite uyarısı eski sayıyla tetiklenmez', () => {
+    assert.ok(!runCam('no_signal', 45).advice.some((a) => a.id === 'capacity'));
+    assert.ok(runCam('ok', 45).advice.some((a) => a.id === 'capacity'));
+  });
+
+  it('az ışıkta güvenilirlik uyarısı verir', () => {
+    assert.ok(runCam('ok', 12, true).advice.some((a) => a.id === 'camera-low-light'));
+    assert.ok(!runCam('ok', 12, false).advice.some((a) => a.id === 'camera-low-light'));
+  });
+
+  it('servis çökünce (LWT) uyarır', () => {
+    const ev = evaluate({
+      telemetry: base,
+      occupancy: { ts: now - 1000, count: 10 },
+      vision: { online: false, ts: now },
+      thresholds: DEFAULT_THRESHOLDS,
+      now,
+    });
+    assert.ok(ev.advice.some((a) => a.id === 'vision-offline'));
+  });
+
+  it('kamera hiç kurulmamışsa (veri yok) uyarı üretmez', () => {
+    const ev = evaluate({ telemetry: base, thresholds: DEFAULT_THRESHOLDS, now });
+    assert.ok(!ev.advice.some((a) => a.id === 'vision-offline' || a.id === 'camera-lost'));
+  });
+
+  it('ESP32 verisi yokken de kamera uyarısı görünür', () => {
+    const ev = evaluate({ vision: { ...vision, camera: 'no_signal' }, thresholds: DEFAULT_THRESHOLDS, now });
+    assert.ok(ev.advice.some((a) => a.id === 'camera-lost'));
+  });
+});

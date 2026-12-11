@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 
@@ -8,10 +9,13 @@ import { Screen } from '@/components/Screen';
 import { Section } from '@/components/Section';
 import { Segmented } from '@/components/Segmented';
 import { Txt } from '@/components/Txt';
+import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
+import { brokerWarnings, EMQX_PLACEHOLDER } from '@/domain/broker';
 import { CONTRACT_VERSION, topics } from '@/domain/schema';
 import { THRESHOLD_FIELDS } from '@/domain/thresholds';
 import { currentScenario, setScenario } from '@/services/runtime';
 import { SCENARIOS, type Scenario } from '@/services/simulation/engine';
+import { useOccupancy } from '@/hooks/useOccupancy';
 import type { MqttConfig } from '@/services/datasource/types';
 import { useLive } from '@/store/live';
 import { DEFAULT_MQTT, useSettings } from '@/store/settings';
@@ -20,8 +24,13 @@ import { font, radius, space } from '@/theme/tokens';
 import { num } from '@/utils/format';
 
 const PRESETS: { label: string; url: string; hint: string }[] = [
-  { label: 'HiveMQ (internet)', url: DEFAULT_MQTT.url, hint: 'Kurulum gerektirmez; telefon ve ESP32 internete bağlı olmalı.' },
-  { label: 'Yerel Mosquitto', url: 'ws://192.168.1.10:9001', hint: 'Dizüstü bilgisayarda çalışan broker. IP adresini kendi ağınıza göre düzeltin.' },
+  {
+    label: 'EMQX Cloud',
+    url: `wss://${EMQX_PLACEHOLDER}:8084/mqtt`,
+    hint: 'Bulut broker; her yerden erişilir. Adresi konsoldan yazın, kullanıcı adı ve şifre zorunlu.',
+  },
+  { label: 'Yerel Mosquitto', url: 'ws://192.168.1.10:9001', hint: 'Sınıftaki bilgisayarda çalışır; telefon aynı Wi-Fi\'da olmalı.' },
+  { label: 'Deneme (HiveMQ)', url: DEFAULT_MQTT.url, hint: 'Herkese açık deneme sunucusu; yalnızca deneme için.' },
 ];
 
 function Field({
@@ -116,6 +125,8 @@ function Button({ label, onPress, primary, icon }: { label: string; onPress: () 
 
 export default function Settings() {
   const c = useTheme();
+  const router = useRouter();
+  const occ = useOccupancy();
   const s = useSettings();
   const connection = useLive((x) => x.connection);
   const detail = useLive((x) => x.connectionDetail);
@@ -129,6 +140,7 @@ export default function Settings() {
   }, [s.source, connection]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(s.mqtt);
+  const warnings = brokerWarnings(draft);
   const tp = topics(draft.prefix || 'aeroclass', draft.roomId || 'sinif-101');
   const statusColor = connection === 'online' ? c.status.good : connection === 'error' || connection === 'offline' ? c.status.critical : c.status.warning;
 
@@ -191,6 +203,7 @@ export default function Settings() {
             <Pressable
               key={p.label}
               onPress={() => setDraft((d) => ({ ...d, url: p.url }))}
+              accessibilityState={{ selected: draft.url === p.url }}
               accessibilityRole="button"
               accessibilityHint={p.hint}
               style={[styles.preset, { borderColor: draft.url === p.url ? c.accent : c.line }]}
@@ -204,7 +217,7 @@ export default function Settings() {
         </View>
         <Card>
           <View style={{ gap: space.md }}>
-            <Field label="Broker adresi" value={draft.url} onChangeText={(url) => setDraft((d) => ({ ...d, url: url.trim() }))} placeholder="wss://broker.hivemq.com:8884/mqtt" />
+            <Field label="Broker adresi" value={draft.url} onChangeText={(url) => setDraft((d) => ({ ...d, url: url.trim() }))} placeholder="wss://ADRES:8084/mqtt" />
             <View style={{ flexDirection: 'row', gap: space.md }}>
               <View style={{ flex: 1 }}>
                 <Field label="Konu öneki" value={draft.prefix} onChangeText={(prefix) => setDraft((d) => ({ ...d, prefix: prefix.trim() }))} />
@@ -213,8 +226,20 @@ export default function Settings() {
                 <Field label="Sınıf kimliği" value={draft.roomId} onChangeText={(roomId) => setDraft((d) => ({ ...d, roomId: roomId.trim() }))} />
               </View>
             </View>
-            <Field label="Kullanıcı adı (isteğe bağlı)" value={draft.username ?? ''} onChangeText={(username) => setDraft((d) => ({ ...d, username }))} />
-            <Field label="Şifre (isteğe bağlı)" value={draft.password ?? ''} onChangeText={(password) => setDraft((d) => ({ ...d, password }))} secure />
+            <Field label="Kullanıcı adı (EMQX Cloud'da zorunlu)" value={draft.username ?? ''} onChangeText={(username) => setDraft((d) => ({ ...d, username }))} />
+            <Field label="Şifre (EMQX Cloud'da zorunlu)" value={draft.password ?? ''} onChangeText={(password) => setDraft((d) => ({ ...d, password }))} secure />
+            {warnings.length ? (
+              <View style={[styles.warn, { backgroundColor: c.statusSoft.warning }]} accessibilityRole="alert">
+                {warnings.map((w) => (
+                  <View key={w} style={styles.warnRow}>
+                    <Icon name="alert-outline" size={16} color={c.status.warning} />
+                    <Txt variant="small" style={{ flex: 1 }}>
+                      {w}
+                    </Txt>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             <View style={[styles.topics, { backgroundColor: c.raised }]}>
               <Txt variant="micro" tone="dim">
                 Dinlenen başlıklar
@@ -227,10 +252,12 @@ export default function Settings() {
                 {tp.status}
               </Txt>
               <Txt variant="micro" tone="dim" style={{ marginTop: 4 }}>
-                Fan komutları
+                Gönderilen komutlar
               </Txt>
               <Txt variant="micro" tabular>
                 {tp.fanCommand}
+                {'\n'}
+                {tp.visionCommand}
               </Txt>
             </View>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
@@ -249,6 +276,25 @@ export default function Settings() {
             </View>
           </View>
         </Card>
+      </Section>
+
+      <Section title="Kişi sayımı (kamera)" hint="Sayımı açıp kapatın, bağlantıyı adım adım kontrol edin">
+        <Pressable
+          onPress={() => router.push('/camera')}
+          accessibilityRole="button"
+          accessibilityLabel={`Kamera ve kişi sayımı: ${OCCUPANCY_STATE_TEXT[occ.state]}`}
+          style={({ pressed }) => [styles.card, styles.navRow, { backgroundColor: c.surface, borderColor: c.line, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Icon name={occ.state === 'live' ? 'cctv' : occ.state === 'paused' ? 'pause-circle-outline' : 'cctv-off'} size={24} color={occ.state === 'live' ? c.status.good : c.textDim} />
+          <View style={{ flex: 1 }}>
+            <Txt variant="bodyStrong">Kamera ve kişi sayımı</Txt>
+            <Txt variant="small" tone="dim">
+              {OCCUPANCY_STATE_TEXT[occ.state]}
+              {occ.people !== undefined ? ` · ${occ.people} kişi` : ''}
+            </Txt>
+          </View>
+          <Icon name="chevron-right" size={22} color={c.textFaint} />
+        </Pressable>
       </Section>
 
       <Section title="Sınıf">
@@ -356,12 +402,15 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10, fontSize: 15 },
   topics: { borderRadius: radius.md, padding: space.md, gap: 2 },
-  presets: { flexDirection: 'row', gap: space.sm },
-  preset: { flex: 1, borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
+  presets: { gap: space.sm },
+  preset: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
+  warn: { borderRadius: radius.md, padding: space.md, gap: space.sm },
+  warnRow: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1 },
   scenario: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   stepBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   about: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: space.sm, marginTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
 });

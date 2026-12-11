@@ -1,4 +1,13 @@
 .env
 .venv/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
 *.pt
+*.onnx
+*_openvino_model/
+models/
+# Faz 4 örnek kareleri: ASLA git'e eklenmez
+samples/
+# Broker CA sertifikası (dağıtıma özel; gizli değildir ama depoya gerek yok)
+certs/

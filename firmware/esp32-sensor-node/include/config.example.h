@@ -7,11 +7,25 @@
 #define WIFI_PASS "AgSifresi"
 
 // --- MQTT broker (uygulamadaki ayarlarla aynı olmalı)
-// Yerel Mosquitto için dizüstü bilgisayarın IP'si, internet broker'ı için "broker.hivemq.com"
+// Yerel Mosquitto:  MQTT_HOST "192.168.1.10" (bilgisayarın IP'si), MQTT_PORT 1883, MQTT_TLS 0, kullanıcı/şifre boş
+// EMQX Cloud:       MQTT_HOST "<konsol › Overview › Address>", MQTT_PORT 8883, MQTT_TLS 1,
+//                   MQTT_USER/MQTT_PASS: konsol › Access Control › Authentication'da ESP32 için açılan kullanıcı
+//                   (ayrıntı: docs/EMQX_CLOUD.md)
 #define MQTT_HOST "192.168.1.10"
 #define MQTT_PORT 1883
 #define MQTT_USER ""
 #define MQTT_PASS ""
+
+// Şifreli bağlantı (TLS). EMQX Cloud için 1.
+#define MQTT_TLS 0
+// Broker'ın CA sertifikası: EMQX konsolu › Overview › "CA Certificate" ile indirilen dosyayı (emqxsl-ca.crt)
+// Not Defteri'yle açıp -----BEGIN ... END CERTIFICATE----- dahil TAMAMINI aşağıya yapıştırın.
+// Sertifika doğrulanmadan bağlanılmaz (araya giren sahte bir sunucuya şifre gönderilmesin diye).
+static const char MQTT_CA_CERT[] = R"PEM(
+-----BEGIN CERTIFICATE-----
+BURAYA_KONSOLDAN_INDIRILEN_SERTIFIKAYI_YAPISTIRIN
+-----END CERTIFICATE-----
+)PEM";
 #define MQTT_PREFIX "aeroclass"
 #define ROOM_ID "sinif-101"
 #define DEVICE_ID "esp32-01"

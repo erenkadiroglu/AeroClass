@@ -38,3 +38,22 @@ describe('simülasyon motoru', () => {
     assert.equal(e.telemetryPayload().fan.duty, 60);
   });
 });
+
+describe('simülasyon — kamera senaryoları', () => {
+  it('karanlık senaryoda lowLight bildirilir ve güven düşer', () => {
+    const e = new SimulationEngine({ seed: 3, timeScale: 20 });
+    e.setScenario('dark');
+    for (let i = 0; i < 60; i++) e.step(2);
+    const o = e.occupancyPayload();
+    assert.equal(o.lowLight, true);
+    assert.ok(o.confidence < 0.7);
+    assert.ok(parseOccupancy(JSON.stringify(o)));
+  });
+
+  it('normal derste lowLight yok', () => {
+    const e = new SimulationEngine({ seed: 3, timeScale: 20 });
+    e.setScenario('lesson');
+    for (let i = 0; i < 60; i++) e.step(2);
+    assert.equal(e.occupancyPayload().lowLight, false);
+  });
+});

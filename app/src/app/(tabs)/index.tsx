@@ -13,17 +13,26 @@ import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { scoreSeverity } from '@/domain/evaluate';
 import { METRIC_ORDER } from '@/domain/metrics';
+import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
 import { useNow } from '@/hooks/useNow';
+import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
 import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { ago, duration, num } from '@/utils/format';
 
-function StateChip({ icon, label, value, active }: { icon: string; label: string; value: string; active?: boolean }) {
+function StateChip({ icon, label, value, active, onPress }: { icon: string; label: string; value: string; active?: boolean; onPress?: () => void }) {
   const c = useTheme();
   return (
-    <View style={[styles.chip, { borderColor: active ? c.accent : c.line, backgroundColor: c.surface }]} accessible accessibilityLabel={`${label}: ${value}`}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${label}: ${value}`}
+      accessibilityHint={onPress ? 'Kişi sayımı ayrıntılarını açar' : undefined}
+      style={({ pressed }) => [styles.chip, { borderColor: active ? c.accent : c.line, backgroundColor: c.surface, opacity: pressed ? 0.75 : 1 }]}
+    >
       <Icon name={icon} size={20} color={active ? c.accent : c.textDim} />
       <Txt variant="micro" tone="dim">
         {label}
@@ -31,7 +40,7 @@ function StateChip({ icon, label, value, active }: { icon: string; label: string
       <Txt variant="smallStrong" tabular>
         {value}
       </Txt>
-    </View>
+    </Pressable>
   );
 }
 
@@ -56,7 +65,7 @@ export default function Dashboard() {
   const roomName = useSettings((s) => s.roomName);
   const capacity = useSettings((s) => s.thresholds.capacity);
   const t = useLive((s) => s.telemetry);
-  const o = useLive((s) => s.occupancy);
+  const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
   const history = useLive((s) => s.history);
   const nodes = useLive((s) => s.nodes);
@@ -68,25 +77,36 @@ export default function Dashboard() {
     hum: t?.hum,
     noise: t?.noise,
     lux: t?.lux,
-    people: o?.count,
+    people: occ.people,
   };
+  // Kişi sayısı bilinmiyorsa nedeni krokide yazılır (boş sınıf gibi görünmesin).
+  const peopleNote = occ.state === 'live' || occ.state === 'waiting' ? undefined : OCCUPANCY_STATE_TEXT[occ.state];
   const advice = ev?.advice ?? [];
 
   return (
     <Screen title={roomName} subtitle={t ? `Son ölçüm ${ago(t.ts, now)}` : 'Ölçüm bekleniyor'} right={<ConnectionBadge />}>
       <RoomPlan
-        people={o?.count}
+        people={occ.people}
+        peopleNote={peopleNote}
         window={t?.window}
         door={t?.door}
         fanDuty={t?.fan.duty}
         air={ev?.metric.co2}
         pulseKey={t?.ts}
         sensorOnline={!!nodes.esp32?.online}
-        cameraOnline={!!nodes.vision?.online}
+        cameraOnline={occ.state === 'live'}
       />
 
       <View style={styles.chips}>
-        <StateChip icon="account-group" label="Kişi" value={o ? `${o.count}/${capacity}` : '—'} active={!!o && o.count > 0} />
+        <StateChip
+          icon={occ.state === 'no-camera' ? 'cctv-off' : occ.state === 'paused' ? 'pause-circle-outline' : 'account-group'}
+          label="Kişi"
+          value={
+            occ.people !== undefined ? `${occ.people}/${capacity}` : occ.state === 'no-camera' ? 'Kamera yok' : occ.state === 'paused' ? 'Durdu' : '—'
+          }
+          active={(occ.people ?? 0) > 0}
+          onPress={() => router.push('/camera')}
+        />
         <StateChip icon={t?.window ? 'window-open-variant' : 'window-closed-variant'} label="Pencere" value={t ? (t.window ? 'Açık' : 'Kapalı') : '—'} active={t?.window} />
         <StateChip icon={t?.door ? 'door-open' : 'door-closed'} label="Kapı" value={t ? (t.door ? 'Açık' : 'Kapalı') : '—'} active={t?.door} />
         <StateChip icon="fan" label="Fan" value={t ? `%${num(t.fan.duty)}` : '—'} active={!!t && t.fan.duty > 0} />
@@ -156,7 +176,10 @@ export default function Dashboard() {
           <Fact label="Dış ortam sıcaklığı" value={t?.outTemp !== undefined ? `${num(t.outTemp, 1)} °C` : '—'} />
           <Fact label="Menfez sıcaklığı" value={t?.ductTemp !== undefined ? `${num(t.ductTemp, 1)} °C` : '—'} />
           <Fact label="Tepe ses seviyesi" value={t?.noisePeak !== undefined ? `${num(t.noisePeak)} dB` : '—'} />
-          <Fact label="Kamera tespit güveni" value={o?.confidence !== undefined ? `%${num(o.confidence * 100)}` : '—'} />
+          <Fact
+            label="Kamera tespit güveni"
+            value={occ.state === 'live' && occ.occupancy?.confidence !== undefined ? `%${num(occ.occupancy.confidence * 100)}` : '—'}
+          />
           <Fact label="ESP32 Wi-Fi sinyali" value={t?.rssi !== undefined ? `${num(t.rssi)} dBm` : '—'} />
           <Fact label="ESP32 çalışma süresi" value={t?.uptime !== undefined ? duration(t.uptime) : '—'} />
         </View>

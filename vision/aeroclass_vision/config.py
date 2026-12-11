@@ -1,0 +1,137 @@
+"""Ayarlar: önce komut satırı, sonra `.env` / ortam değişkenleri, sonra varsayılanlar."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+from dataclasses import dataclass, field
+
+from dotenv import load_dotenv
+
+from .counting import Point, parse_roi
+
+log = logging.getLogger("aeroclass.vision.config")
+
+
+@dataclass
+class Config:
+    source: str
+    mqtt_host: str = "localhost"
+    mqtt_port: int = 1883
+    mqtt_user: str = ""
+    mqtt_pass: str = ""
+    mqtt_tls: bool = False
+    mqtt_ca_file: str = ""  # "" = işletim sisteminin güvenilir sertifikaları
+    prefix: str = "aeroclass"
+    room: str = "sinif-101"
+    camera_id: str = "tapo-c200"
+    model: str = "yolo11s.pt"
+    imgsz: int = 960
+    device: str = ""  # "" = otomatik (CPU / CUDA), "cpu", "0" …
+    confidence: float = 0.40
+    target_fps: float = 2.0
+    interval: float = 2.0
+    smoothing_s: float = 10.0
+    stale_after_s: float = 5.0
+    open_timeout_s: float = 8.0
+    read_timeout_s: float = 5.0
+    roi: list[Point] = field(default_factory=list)
+    show: bool = False
+    mqtt_enabled: bool = True
+
+    @property
+    def base(self) -> str:
+        return f"{self.prefix.rstrip('/')}/{self.room}"
+
+    @property
+    def model_label(self) -> str:
+        name = os.path.basename(self.model.rstrip("/\\"))
+        for ext in (".pt", ".onnx", "_openvino_model"):
+            name = name.removesuffix(ext)
+        return f"{name}-{self.imgsz}"
+
+
+def _env(name: str, default: str) -> str:
+    value = os.getenv(name)
+    return default if value is None or value.strip() == "" else value.strip()
+
+
+def _float(name: str, default: float, minimum: float | None = None) -> float:
+    raw = _env(name, str(default))
+    try:
+        value = float(raw)
+    except ValueError as e:
+        raise SystemExit(f"{name} sayı olmalı, okunan değer: {raw!r}") from e
+    if minimum is not None and value < minimum:
+        raise SystemExit(f"{name} en az {minimum} olmalı, okunan değer: {value}")
+    return value
+
+
+def _mqtt_settings() -> dict:
+    """MQTT ayarları (`.env`). Servis ve `tools.check_mqtt` aynı okumayı kullanır."""
+    port = int(_float("MQTT_PORT", 1883, 1))
+    raw_tls = _env("MQTT_TLS", "auto").lower()
+    if raw_tls not in ("auto", "0", "1"):
+        raise SystemExit(f"MQTT_TLS 0, 1 veya auto olmalı, okunan değer: {raw_tls!r}")
+    # auto: 8883 şifreli MQTT'nin standart portudur (EMQX Cloud yalnızca bunu kabul eder).
+    tls = port == 8883 if raw_tls == "auto" else raw_tls == "1"
+    ca_file = _env("MQTT_CA_FILE", "")
+    if ca_file and not os.path.isfile(ca_file):
+        raise SystemExit(f"MQTT_CA_FILE bulunamadı: {ca_file} (dosya yolunu kontrol edin)")
+    return {
+        "mqtt_host": _env("MQTT_HOST", "localhost"),
+        "mqtt_port": port,
+        "mqtt_user": _env("MQTT_USER", ""),
+        "mqtt_pass": _env("MQTT_PASS", ""),
+        "mqtt_tls": tls,
+        "mqtt_ca_file": ca_file,
+        "prefix": _env("MQTT_PREFIX", "aeroclass"),
+        "room": _env("ROOM_ID", "sinif-101"),
+    }
+
+
+def load_mqtt_config() -> Config:
+    """Yalnızca MQTT ayarlarını okur (görüntü kaynağı gerekmez)."""
+    load_dotenv()
+    return Config(source="-", **_mqtt_settings())
+
+
+def load_config(argv: list[str] | None = None) -> Config:
+    load_dotenv()
+    ap = argparse.ArgumentParser(description="AeroClass kişi sayım servisi")
+    ap.add_argument("--source", default=_env("RTSP_URL", ""), help="RTSP adresi, video dosyası veya kamera indeksi (0)")
+    ap.add_argument("--show", action="store_true", default=_env("SHOW_PREVIEW", "0") == "1", help="Önizleme penceresi (kurulum için)")
+    ap.add_argument("--no-mqtt", action="store_true", help="MQTT'ye bağlanma; sayıları yalnızca günlüğe yaz (deneme için)")
+    ap.add_argument("--model", default=_env("MODEL", "yolo11s.pt"))
+    ap.add_argument("--imgsz", type=int, default=int(_float("IMGSZ", 960, 160)))
+    args = ap.parse_args(argv)
+    if not args.source:
+        ap.error("Görüntü kaynağı yok: .env içinde RTSP_URL tanımlayın ya da --source verin")
+
+    if os.getenv("SMOOTHING_WINDOW") and not os.getenv("SMOOTHING_SECONDS"):
+        log.warning("SMOOTHING_WINDOW artık kullanılmıyor; yerine SMOOTHING_SECONDS (varsayılan 10) kullanın")
+
+    try:
+        roi = parse_roi(_env("ROI", ""))
+    except ValueError as e:
+        raise SystemExit(f"ROI hatalı: {e}") from e
+
+    return Config(
+        source=args.source,
+        **_mqtt_settings(),
+        camera_id=_env("CAMERA_ID", "tapo-c200"),
+        model=args.model,
+        imgsz=args.imgsz,
+        device=_env("DEVICE", ""),
+        confidence=_float("CONFIDENCE", 0.40, 0.01),
+        target_fps=_float("TARGET_FPS", 2.0, 0.1),
+        interval=_float("PUBLISH_INTERVAL", 2.0, 0.5),
+        smoothing_s=_float("SMOOTHING_SECONDS", 10.0, 1.0),
+        stale_after_s=_float("STALE_AFTER", 5.0, 1.0),
+        open_timeout_s=_float("OPEN_TIMEOUT", 8.0, 1.0),
+        read_timeout_s=_float("READ_TIMEOUT", 5.0, 1.0),
+        roi=roi,
+        show=args.show,
+        mqtt_enabled=not args.no_mqtt,
+    )
