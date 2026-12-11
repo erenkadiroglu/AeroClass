@@ -1,7 +1,8 @@
 # AeroClass
 
-**Akıllı sınıf ortam izleme sistemi.** ESP32 tabanlı sensör düğümü ışığı, sesi, sıcaklığı, nemi, hava kalitesini,
-pencerenin açık/kapalı durumunu, dış ortam ısısını ve menfez sıcaklığını ölçer; kamera görüntüsünden anonim kişi sayımı yapılır. Android uygulaması ve web
+**Akıllı sınıf ortam izleme sistemi.** Sınıfa yayılmış üç ESP32 sensör düğümü (Sol, Orta, Sağ) ışığı, sesi,
+sıcaklığı, nemi, hava kalitesini, iki pencerenin açık/kapalı durumunu, sınıf içi ısıyı ve tavan kliması menfezinin
+sıcaklığını ölçer ve EMQX Cloud'a gönderir; kamera görüntüsünden anonim kişi sayımı yapılır. Android uygulaması ve web
 paneli tüm verileri gerçek zamanlı gösterir ve ortamın ne zaman havalandırılması, ne zaman sessizleşmesi gerektiğini
 kullanıcıya söyler.
 

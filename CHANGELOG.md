@@ -2,6 +2,45 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.4.0] — 2026-12-11
+
+### Eklendi
+
+- **Üç sensör düğümü** (Sol, Orta, Sağ): veri sözleşmesi **v2**. Her ESP32 kendi başlığına (`telemetry/sol|orta|sag`,
+  `status/sol|orta|sag`) yalnızca kendi sensörlerini gönderir; mobil ve web son 30 sn'de veri veren düğümleri
+  birleştirir (sıcaklık/nem/ışık/ısı/menfez ortalama, ses ve CO₂ en yüksek). Eski tek düğüm (`telemetry`,
+  `status/esp32`) hâlâ kabul edilir.
+- **İki pencere sensörü** (`windows: [P1, P2]`; `window1`/`window2` ve eski `window` da kabul edilir). Öneriler hangi
+  pencerenin açık olduğunu söyler.
+- **Isı** (`roomTemp`, sınıf içi DS18B20) ve **Menfez** (`ductTemp`, tavan kliması kanalı) ayrı ölçümler. Menfez − sınıf
+  farkından klimanın ısıttığı / soğuttuğu / kapalı olduğu çıkarılır. Yeni öneriler: klima çalışırken pencere açık, boş
+  sınıfta klima açık, iki sıcaklık sensörü arasında büyük fark, bir düğümden veri gelmiyor.
+- **Yeni sınıf krokisi** (mobil ve web): Pencere 1 ve Pencere 2 ayrı, tavan kliması ve menfez, üç düğüm (durum noktası
+  ve son değerler), kamera simgesinde durum noktası (canlıysa yeşil); altında renk + metinli durum şeridi. Kapı ve fan
+  kaldırıldı.
+- **Sensör düğümleri listesi**: her düğümün durumu, sensörleri, son veri zamanı, Wi-Fi sinyali ve çalışma süresi.
+- **Grafiklerde analiz**: her grafikte en düşük / ortalama / en yüksek, eğilim (yükseliyor / düşüyor / sabit), değişim
+  hızı (birim / 10 dk), eşik dışında geçen süre ve aşım sayısı; **Düğümler** düğmesiyle Sol/Orta/Sağ ayrı çizgiler;
+  **karşılaştırmalı analiz** (kişi × CO₂, menfez × ısı, kişi × gürültü, DHT11 × DS18B20) iki eksenli grafik ve
+  korelasyon özeti. Web'de **CSV indir** (dakikalık ortalamalar, Excel uyumlu).
+- **Tam ekran canlı görüntü**: mobilde görüntünün sağ altındaki düğmeyle yatay tam ekran (durum çubuğu gizli,
+  dokununca denetimler); web'de fare üstüne gelince beliren düğme, çift tıklama ya da F tuşu ile tam ekran.
+- Veri akışı şeması üç düğümü ayrı ayrı gösterir.
+
+### Değişti
+
+- Kamera görüntüsündeki büyük siyah bilgi kutusu yerine sağ altta küçük, yarı saydam etiket ("12 kisi 4.0 fps");
+  ayrıntılı kutu yalnızca bilgisayardaki `--show` penceresinde kalır.
+- Dış ortam ısısı (`outTemp`) ve "dışarısı soğuk" mantığı kaldırıldı. Fan şimdilik yok (uygun fan bulunursa geri
+  eklenecek).
+- Simülasyon ve simülatör betiği üç düğümü (her biri kendi bağlantısı ve LWT'siyle), termostatlı klimayı, iki pencereyi
+  ve "Sağ düğüm koptu" / "Klima açıkken pencere açık" senaryolarını taklit eder; varsayılan gönderim aralığı 10 sn.
+- Panel ölçüm ızgarası 8 ölçüm için 4 sütun.
+
+### Düzeltildi
+
+- Aynı saniyede gelen düğüm paketleri grafiğe ayrı nokta olarak eklenip zikzak çiziyordu; artık tek nokta sayılır.
+
 ## [1.3.0] — 2026-12-11
 
 ### Eklendi

@@ -62,11 +62,25 @@ function Navigator() {
           headerTitleStyle: { fontFamily: font.semibold },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: c.bg },
+          // Uygulama dikey kullanılır; yalnızca tam ekran canlı görüntü yataya döner.
+          orientation: 'portrait_up',
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="metric/[key]" options={{ title: '', headerBackTitle: 'Geri' }} />
         <Stack.Screen name="camera" options={{ title: 'Kişi sayımı', headerBackTitle: 'Geri' }} />
+        <Stack.Screen
+          name="live"
+          options={{
+            headerShown: false,
+            orientation: 'landscape',
+            statusBarHidden: true,
+            navigationBarHidden: true,
+            autoHideHomeIndicator: true,
+            animation: 'fade',
+            contentStyle: { backgroundColor: '#000' },
+          }}
+        />
       </Stack>
     </>
   );

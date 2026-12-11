@@ -31,14 +31,31 @@ describe('MQTT sözleşmesi', () => {
     assert.ok(!('door' in t) && !('fan' in t));
   });
 
-  it('dış ortam ve menfez sıcaklığını (DS18B20) okur; gelmezse ya da null ise tanımsız bırakır', () => {
-    const t = parseTelemetry(JSON.stringify({ ...valid, outTemp: 8.1, ductTemp: 19.8 }))!;
-    assert.equal(t.outTemp, 8.1);
-    assert.equal(t.ductTemp, 19.8);
-    const n = parseTelemetry(JSON.stringify({ ...valid, outTemp: null }))!;
-    assert.equal(n.outTemp, undefined);
+  it('ısı ve menfez sıcaklığını (DS18B20) okur; gelmezse ya da null ise tanımsız bırakır', () => {
+    const t = parseTelemetry(JSON.stringify({ ...valid, roomTemp: 22.8, ductTemp: 34.5 }))!;
+    assert.equal(t.roomTemp, 22.8);
+    assert.equal(t.ductTemp, 34.5);
+    const n = parseTelemetry(JSON.stringify({ ...valid, roomTemp: null }))!;
+    assert.equal(n.roomTemp, undefined);
     assert.equal(n.ductTemp, undefined);
     assert.equal(parseTelemetry(JSON.stringify({ ...valid, ductTemp: 300 })), null);
+  });
+
+  it('iki pencere kontağını okur; tek kontaklı ve window1/window2 biçimlerini de kabul eder', () => {
+    const { window: _w, ...noWindow } = valid;
+    const two = parseTelemetry(JSON.stringify({ ...noWindow, windows: [false, true] }))!;
+    assert.deepEqual(two.windows, [false, true]);
+    assert.equal(two.window, true);
+    assert.deepEqual(parseTelemetry(JSON.stringify({ ...noWindow, window1: true, window2: false }))!.windows, [true, false]);
+    assert.deepEqual(parseTelemetry(JSON.stringify(valid))!.windows, [false]);
+    assert.equal(parseTelemetry(JSON.stringify({ ...noWindow, windows: [true, 'açık'] })), null);
+  });
+
+  it('düğüm adını pakette taşır; v2 başlıklarını üretir', () => {
+    assert.equal(parseTelemetry(JSON.stringify({ ...valid, node: 'sol' }))!.node, 'sol');
+    const t = topics('aeroclass', 'sinif-101');
+    assert.equal(t.telemetryOf('sag'), 'aeroclass/sinif-101/telemetry/sag');
+    assert.equal(t.telemetryAll, 'aeroclass/sinif-101/telemetry/+');
   });
 
   it('pencere bilgisi gelmezse paketi reddetmez; önceki değeri taşır, hiç yoksa bilinmiyor', () => {
@@ -77,7 +94,7 @@ describe('MQTT sözleşmesi', () => {
   });
 
   it('sayım komutunu sözleşmeye göre kodlar', () => {
-    assert.deepEqual(JSON.parse(encodeVisionCommand({ paused: true })), { v: 1, paused: true });
+    assert.deepEqual(JSON.parse(encodeVisionCommand({ paused: true })), { v: 2, paused: true });
   });
 
   it('başlıkları önek ve sınıfa göre üretir', () => {

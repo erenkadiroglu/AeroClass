@@ -7,6 +7,7 @@ import { ConnectionBadge } from '@/components/ConnectionBadge';
 import { HomeCamera } from '@/components/HomeCamera';
 import { Icon } from '@/components/Icon';
 import { MetricRow } from '@/components/MetricRow';
+import { NodeList } from '@/components/NodeList';
 import { Pager } from '@/components/Pager';
 import { RoomPlan } from '@/components/RoomPlan';
 import { Screen } from '@/components/Screen';
@@ -14,15 +15,18 @@ import { Section } from '@/components/Section';
 import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { scoreSeverity } from '@/domain/evaluate';
-import { METRIC_ORDER } from '@/domain/metrics';
+import { METRIC_ORDER, metricValues } from '@/domain/metrics';
+import { HVAC_TEXT, hvacMode, roomReference, windowsText } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
+import { cameraPlanState } from '@/domain/roomplan';
+import { useNodes } from '@/hooks/useNodes';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
 import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { ago, duration, num } from '@/utils/format';
+import { ago, num } from '@/utils/format';
 
 function StateChip({
   icon,
@@ -66,6 +70,8 @@ function StateChip({
   );
 }
 
+const signed = (v: number) => `${v > 0 ? '+' : ''}${num(v, 1)}`;
+
 function Fact({ label, value }: { label: string; value: string }) {
   const c = useTheme();
   return (
@@ -90,19 +96,13 @@ export default function Dashboard() {
   const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
   const history = useLive((s) => s.history);
-  const nodes = useLive((s) => s.nodes);
+  const nodes = useNodes();
   const connection = useLive((s) => s.connection);
   // Üstteki alan: 0 = sınıf krokisi, 1 = canlı kamera (yana kaydırarak ya da sekmeyle)
   const [page, setPage] = useState(0);
 
-  const values: Record<string, number | undefined> = {
-    co2: t?.co2,
-    temp: t?.temp,
-    hum: t?.hum,
-    noise: t?.noise,
-    lux: t?.lux,
-    people: occ.people,
-  };
+  const values = metricValues(t, occ.people);
+  const hvac = hvacMode(t?.ductTemp, roomReference(t));
   // Kişi sayısı bilinmiyorsa nedeni krokide yazılır (boş sınıf gibi görünmesin).
   const peopleNote = occ.state === 'live' || occ.state === 'waiting' ? undefined : OCCUPANCY_STATE_TEXT[occ.state];
   const advice = ev?.advice ?? [];
@@ -121,11 +121,12 @@ export default function Dashboard() {
               <RoomPlan
                 people={occ.people}
                 peopleNote={peopleNote}
-                window={t?.window}
+                windows={t?.windows}
                 air={ev?.metric.co2}
-                pulseKey={t?.ts}
-                sensorOnline={!!nodes.esp32?.online}
-                cameraOnline={occ.state === 'live'}
+                nodes={nodes}
+                camera={cameraPlanState(occ.state)}
+                hvac={hvac}
+                ductTemp={t?.ductTemp}
               />
             ),
           },
@@ -146,15 +147,16 @@ export default function Dashboard() {
         />
         <StateChip
           icon={t?.window ? 'window-open-variant' : 'window-closed-variant'}
-          label="Pencere"
-          value={t?.window === undefined ? '—' : t.window ? 'Açık' : 'Kapalı'}
+          label={(t?.windows?.length ?? 2) > 1 ? 'Pencereler' : 'Pencere'}
+          value={windowsText(t?.windows)}
           active={t?.window}
         />
         <StateChip
-          icon="weather-sunny"
-          label="Işık"
-          value={t?.lux !== undefined ? `${num(t.lux)} lx` : '—'}
-          active={t?.lux !== undefined && ev?.metric.lux === 'good'}
+          icon="air-conditioner"
+          label="Klima"
+          value={hvac ? HVAC_TEXT[hvac] : '—'}
+          note={t?.ductTemp !== undefined ? `menfez ${num(t.ductTemp, 1)} °C` : undefined}
+          active={hvac === 'heating' || hvac === 'cooling'}
         />
       </View>
 
@@ -213,17 +215,25 @@ export default function Dashboard() {
         </View>
       </Section>
 
+      <Section title="Sensör düğümleri" hint="Sınıftaki üç ESP32 ve bağlantı durumları">
+        <NodeList nodes={nodes} now={now} />
+      </Section>
+
       <Section title="Diğer ölçümler">
         <View style={styles.facts}>
-          <Fact label="Dış ortam ısısı" value={t?.outTemp !== undefined ? `${num(t.outTemp, 1)} °C` : '—'} />
-          <Fact label="Menfez sıcaklığı" value={t?.ductTemp !== undefined ? `${num(t.ductTemp, 1)} °C` : '—'} />
           <Fact label="Tepe ses seviyesi" value={t?.noisePeak !== undefined ? `${num(t.noisePeak)} dB` : '—'} />
           <Fact
             label="Kamera tespit güveni"
             value={occ.state === 'live' && occ.occupancy?.confidence !== undefined ? `%${num(occ.occupancy.confidence * 100)}` : '—'}
           />
-          <Fact label="ESP32 Wi-Fi sinyali" value={t?.rssi !== undefined ? `${num(t.rssi)} dBm` : '—'} />
-          <Fact label="ESP32 çalışma süresi" value={t?.uptime !== undefined ? duration(t.uptime) : '—'} />
+          <Fact
+            label="Menfez − sınıf farkı"
+            value={t?.ductTemp !== undefined && roomReference(t) !== undefined ? `${signed(t.ductTemp - roomReference(t)!)} °C` : '—'}
+          />
+          <Fact
+            label="Isı − sıcaklık farkı"
+            value={t?.roomTemp !== undefined && Number.isFinite(t.temp) ? `${signed(t.roomTemp - t.temp)} °C` : '—'}
+          />
         </View>
       </Section>
     </Screen>

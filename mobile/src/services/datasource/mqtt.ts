@@ -46,7 +46,7 @@ export class MqttDataSource implements DataSource {
 
     client.on('connect', () => {
       handlers.onConnection('online', this.cfg.url);
-      client.subscribe([this.t.telemetry, this.t.occupancy, this.t.status], { qos: 0 }, (err) => {
+      client.subscribe([this.t.telemetry, this.t.telemetryAll, this.t.occupancy, this.t.status], { qos: 0 }, (err) => {
         if (err) handlers.onConnection('error', `Abonelik başarısız: ${err.message}`);
       });
     });

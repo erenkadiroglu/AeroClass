@@ -42,6 +42,7 @@ MAX_W, MAX_H = 960, 540
 JPEG_QUALITY = 70
 MAX_CLIENTS = 3
 # Akış telefonda ~3 kat küçük gösterilir; yazılar okunabilsin diye bilgisayar penceresindekinden büyük.
+# Uygulamada yalnızca sağ altta küçük bir etiket çizilir (görüntüyü kapatmasın), ayrıntılar uygulamanın kendisinde.
 TEXT_SCALE = 1.0
 BOUNDARY = "aeroclassframe"
 
@@ -200,7 +201,18 @@ class PreviewServer:
         if image is None or snap.state not in (CAMERA_OK, CAMERA_CONNECTING):
             return message_frame(MAX_W, MAX_H, NO_SIGNAL_LINES)
         return annotate(
-            image, snap.people, snap.count, snap.light, snap.fps, snap.state, self.roi, MAX_W, MAX_H, self.blur_faces, TEXT_SCALE
+            image,
+            snap.people,
+            snap.count,
+            snap.light,
+            snap.fps,
+            snap.state,
+            self.roi,
+            MAX_W,
+            MAX_H,
+            self.blur_faces,
+            TEXT_SCALE,
+            minimal=True,
         )
 
     def _jpeg(self, image) -> bytes:

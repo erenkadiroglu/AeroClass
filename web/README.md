@@ -1,15 +1,14 @@
 # AeroClass web paneli
 
-> Geliştiren: **Emine KOCA**. Mobil 1.3.0 ile uyum, kişi sayımı sayfası ve aydınlık tema ekip tarafından eklendi.
+> Geliştiren: **Emine KOCA**. Mobil 1.4.0 (üç düğüm, sözleşme v2) ile uyum, kişi sayımı sayfası ve aydınlık tema ekip tarafından eklendi.
 
 Öğretmen bilgisayarı ve projeksiyon için masaüstü arayüz. Mobil uygulamanın web karşılığıdır: aynı MQTT
 broker'ına bağlanır, aynı veri sözleşmesini ([MQTT_SOZLESMESI.md](../docs/MQTT_SOZLESMESI.md)) ve aynı
 değerlendirme kurallarını (ortam skoru, öneriler, uyarılar) kullanır. Telefon ve web aynı anda açık olabilir;
 birinden duraklatılan kişi sayımı diğerinde de "Sayım duraklatıldı" olarak görünür.
 
-Ölçülenler: ışık, ses, sıcaklık, nem, hava kalitesi (CO₂ eşdeğeri), pencere, dış ortam ısısı, menfez sıcaklığı ve
-kamerayla kişi sayısı. Kapı sensörü
-ve fan yoktur.
+Ölçülenler (üç ESP32 düğümü: Sol, Orta, Sağ): ışık, ses, sıcaklık, nem, hava kalitesi (CO₂ eşdeğeri), iki pencere,
+ısı (sınıf içi), menfez (tavan kliması kanalı) ve kamerayla kişi sayısı. Kapı sensörü yok, fan şimdilik yok.
 
 ## Ekranlar
 

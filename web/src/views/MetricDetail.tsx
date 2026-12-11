@@ -1,11 +1,13 @@
 import { useState } from 'react';
 
-import { formatValue, metricGuides, METRICS } from '@/domain/metrics';
-import type { MetricKey } from '@/domain/types';
+import { formatValue, metricGuides, METRICS, metricValues } from '@/domain/metrics';
+import { compareNodes, HVAC_TEXT, hvacMode, nodeLabel, roomReference } from '@/domain/nodes';
+import type { MetricKey, SensorMetricKey } from '@/domain/types';
+import { useNow } from '@/hooks/useNow';
 import { RANGES, useSeries, type RangeKey } from '@/hooks/useSeries';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
-import { clock } from '@/utils/format';
+import { ago, clock } from '@/utils/format';
 
 import { ConnectionBadge, Section, Segmented, StatusTag } from '~/components/ui';
 import { useSettings } from '~/store/settings';
@@ -21,9 +23,20 @@ export function MetricDetail({ metricKey }: { metricKey?: string }) {
   const t = useLive((s) => s.telemetry);
   const people = useOccupancy().people;
   const severity = useLive((s) => s.evaluation?.metric[metric]);
-  const value = metric === 'people' ? people : t?.[metric];
+  const value = metricValues(t, people)[metric];
   const { points } = useSeries(metric, range);
   const recent = points.slice(-8).reverse();
+  const now = useNow(1000);
+  const sensors = useLive((s) => s.sensors);
+  const nodeRows =
+    metric === 'people'
+      ? []
+      : Object.keys(sensors)
+          .filter((id) => Number.isFinite(sensors[id]!.telemetry[metric as SensorMetricKey] as number))
+          .sort(compareNodes)
+          .map((id) => ({ id, v: sensors[id]!.telemetry[metric as SensorMetricKey] as number, at: sensors[id]!.receivedAt }));
+  const guides = metricGuides(metric, thresholds);
+  const hvac = metric === 'ductTemp' ? hvacMode(t?.ductTemp, roomReference(t)) : undefined;
 
   return (
     <div className="page">
@@ -53,9 +66,34 @@ export function MetricDetail({ metricKey }: { metricKey?: string }) {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+          {nodeRows.length > 1 ? (
+            <Section
+              title="Düğümlere göre"
+              hint={metric === 'co2' || metric === 'noise' ? 'Panelde en kötü (en yüksek) değer gösterilir' : 'Panelde düğümlerin ortalaması gösterilir'}
+            >
+              <div className="card flush">
+                {nodeRows.map((r) => (
+                  <div key={r.id} className="list-row" style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 16px' }}>
+                    <span className="t-small dim">
+                      {nodeLabel(r.id)} · {ago(r.at, now)}
+                    </span>
+                    <span className="t-small strong tabular">
+                      {formatValue(metric, r.v)} {def.unit}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          ) : null}
           <Section title="Eşikler">
             <div className="card" style={{ paddingTop: 6, paddingBottom: 6 }}>
-              {metricGuides(metric, thresholds).map((g) => (
+              {guides.length === 0 ? (
+                <p className="t-small dim" style={{ margin: '8px 0' }}>
+                  Bu ölçüm için iyi/kötü eşiği yok. Menfez sıcaklığı sınıfın ısısıyla karşılaştırılarak klimanın çalışma durumu çıkarılır: menfez
+                  sınıftan en az 4 °C sıcaksa ısıtıyor, 4 °C soğuksa soğutuyor sayılır.{hvac ? ` Şu an: ${HVAC_TEXT[hvac]}.` : ''}
+                </p>
+              ) : null}
+              {guides.map((g) => (
                 <div key={g.label} className="list-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0' }}>
                   <StatusTag severity={g.severity} label={g.label} compact />
                   <span className="strong tabular">

@@ -245,7 +245,11 @@ export default function Settings() {
                 Dinlenen başlıklar
               </Txt>
               <Txt variant="micro" tabular>
+                {tp.telemetryAll}
+                {'  ← sol, orta, sag'}
+                {'\n'}
                 {tp.telemetry}
+                {'  ← eski tek düğüm (v1)'}
                 {'\n'}
                 {tp.occupancy}
                 {'\n'}
@@ -368,7 +372,7 @@ export default function Settings() {
         <Card>
           <Txt variant="bodyStrong">AeroClass</Txt>
           <Txt variant="small" tone="dim">
-            Akıllı sınıf ve ofis ortam izleme sistemi. ESP32 sensör düğümü, kamera ile kişi sayımı ve MQTT üzerinden gerçek zamanlı izleme.
+            Akıllı sınıf ortam izleme sistemi. Üç ESP32 sensör düğümü (Sol, Orta, Sağ), kamera ile kişi sayımı ve EMQX Cloud (MQTT) üzerinden gerçek zamanlı izleme.
           </Txt>
           <View style={[styles.about, { borderTopColor: c.line }]}>
             <Txt variant="small" tone="dim">

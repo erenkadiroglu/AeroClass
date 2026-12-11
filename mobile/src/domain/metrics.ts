@@ -1,4 +1,4 @@
-import type { MetricKey, Severity, Thresholds } from './types';
+import type { MetricKey, SensorMetricKey, Severity, Telemetry, Thresholds } from './types';
 
 export interface MetricDef {
   key: MetricKey;
@@ -18,8 +18,8 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     key: 'co2',
     label: 'Hava kalitesi',
     description:
-      'MQ-135 gaz sensöründen hesaplanan CO₂ eşdeğeri. İnsan solunumu arttıkça yükselir; yüksek değer odanın havalandırılması gerektiğini gösterir.',
-    sensor: 'MQ-135',
+      'MQ-135 gaz sensörlerinden hesaplanan CO₂ eşdeğeri; sol ve sağ düğümden kötü olanı gösterilir. İnsan solunumu arttıkça yükselir; yüksek değer odanın havalandırılması gerektiğini gösterir.',
+    sensor: 'MQ-135 ×2 (Sol, Sağ)',
     unit: 'ppm',
     decimals: 0,
     icon: 'molecule-co2',
@@ -28,8 +28,9 @@ export const METRICS: Record<MetricKey, MetricDef> = {
   temp: {
     key: 'temp',
     label: 'Sıcaklık',
-    description: 'İç ortam sıcaklığı. Konfor aralığı ASHRAE 55 standardına göre belirlenir.',
-    sensor: 'DHT11',
+    description:
+      'Orta ve sağ düğümdeki DHT11 sensörlerinin ortalaması. Konfor aralığı ASHRAE 55 standardına göre belirlenir.',
+    sensor: 'DHT11 ×2 (Orta, Sağ)',
     unit: '°C',
     decimals: 1,
     icon: 'thermometer',
@@ -39,17 +40,40 @@ export const METRICS: Record<MetricKey, MetricDef> = {
     key: 'hum',
     label: 'Nem',
     description: 'Bağıl nem. Çok kuru hava gözü ve boğazı tahriş eder, çok nemli hava ise küf riskini artırır.',
-    sensor: 'DHT11',
+    sensor: 'DHT11 ×2 (Orta, Sağ)',
     unit: '%',
     decimals: 0,
     icon: 'water-percent',
     domain: [20, 80],
   },
+  roomTemp: {
+    key: 'roomTemp',
+    label: 'Isı',
+    description:
+      'Sınıfın içindeki hava sıcaklığı; termometre gibi çalışan DS18B20 dijital sensörüyle (±0,5 °C) ölçülür. DHT11 değerleriyle karşılaştırılarak sensörlerin doğruluğu da izlenir.',
+    sensor: 'DS18B20 (Sol)',
+    unit: '°C',
+    decimals: 1,
+    icon: 'thermometer-lines',
+    domain: [15, 30],
+  },
+  ductTemp: {
+    key: 'ductTemp',
+    label: 'Menfez',
+    description:
+      'Tavan klimasının hava kanalına yerleştirilen DS18B20 sensörü. Sınıf sıcaklığından belirgin şekilde sıcaksa klima ısıtıyor, soğuksa soğutuyor demektir.',
+    sensor: 'DS18B20 (Orta, klima kanalı)',
+    unit: '°C',
+    decimals: 1,
+    icon: 'air-conditioner',
+    domain: [10, 45],
+  },
   noise: {
     key: 'noise',
     label: 'Gürültü',
-    description: 'INMP441 dijital mikrofonla ölçülen ortalama ses seviyesi. 60 dB üzeri konuşmanın anlaşılmasını zorlaştırır.',
-    sensor: 'INMP441',
+    description:
+      'INMP441 dijital mikrofonlarla ölçülen ortalama ses seviyesi; sol ve sağ düğümden yüksek olanı gösterilir. 60 dB üzeri konuşmanın anlaşılmasını zorlaştırır.',
+    sensor: 'INMP441 ×2 (Sol, Sağ)',
     unit: 'dB',
     decimals: 0,
     icon: 'volume-high',
@@ -58,8 +82,8 @@ export const METRICS: Record<MetricKey, MetricDef> = {
   lux: {
     key: 'lux',
     label: 'Aydınlık',
-    description: 'Çalışma yüzeyine düşen ışık miktarı. Sınıf ve ofislerde en az 300 lx önerilir.',
-    sensor: 'BH1750',
+    description: 'Çalışma yüzeyine düşen ışık miktarı (sol ve sağ düğümün ortalaması). Sınıf ve ofislerde en az 300 lx önerilir.',
+    sensor: 'BH1750 ×2 (Sol, Sağ)',
     unit: 'lx',
     decimals: 0,
     icon: 'brightness-6',
@@ -77,16 +101,24 @@ export const METRICS: Record<MetricKey, MetricDef> = {
   },
 };
 
-export const METRIC_ORDER: MetricKey[] = ['co2', 'noise', 'temp', 'hum', 'lux', 'people'];
+export const METRIC_ORDER: MetricKey[] = ['co2', 'noise', 'temp', 'hum', 'roomTemp', 'ductTemp', 'lux', 'people'];
+
+/** Sensör düğümlerinden gelen ölçümler (kişi sayısı hariç) */
+export const SENSOR_METRICS: SensorMetricKey[] = ['co2', 'temp', 'hum', 'roomTemp', 'ductTemp', 'noise', 'lux'];
 
 const SEVERITY_RANK: Record<Severity, number> = { good: 0, warning: 1, serious: 2, critical: 3 };
 
 export const worst = (a: Severity, b: Severity): Severity => (SEVERITY_RANK[a] >= SEVERITY_RANK[b] ? a : b);
 export const severityRank = (s: Severity) => SEVERITY_RANK[s];
 
-/** Tek bir ölçümün eşiklere göre durumu. */
-export function metricSeverity(key: MetricKey, value: number, t: Thresholds): Severity {
+/**
+ * Tek bir ölçümün eşiklere göre durumu. Menfez sıcaklığı tek başına iyi/kötü değildir (klima ısıtırken 40 °C
+ * normaldir); bu yüzden durumu yoktur.
+ */
+export function metricSeverity(key: MetricKey, value: number, t: Thresholds): Severity | undefined {
   switch (key) {
+    case 'ductTemp':
+      return undefined;
     case 'co2':
       if (value >= t.co2Critical) return 'critical';
       if (value >= t.co2Warn) return 'serious';
@@ -98,6 +130,7 @@ export function metricSeverity(key: MetricKey, value: number, t: Thresholds): Se
       if (value >= t.noiseWarn - 5) return 'warning';
       return 'good';
     case 'temp':
+    case 'roomTemp':
       if (value >= t.tempMax + 3 || value <= t.tempMin - 3) return 'critical';
       if (value > t.tempMax || value < t.tempMin) return 'serious';
       if (value > t.tempMax - 1 || value < t.tempMin + 1) return 'warning';
@@ -132,6 +165,7 @@ export function metricGuides(key: MetricKey, t: Thresholds): { value: number; se
         { value: t.noiseCritical, severity: 'critical', label: 'Kritik' },
       ];
     case 'temp':
+    case 'roomTemp':
       return [
         { value: t.tempMin, severity: 'warning', label: 'Alt' },
         { value: t.tempMax, severity: 'warning', label: 'Üst' },
@@ -143,9 +177,25 @@ export function metricGuides(key: MetricKey, t: Thresholds): { value: number; se
       ];
     case 'lux':
       return [{ value: t.luxMin, severity: 'warning', label: 'En az' }];
+    case 'ductTemp':
+      return [];
     case 'people':
       return [{ value: t.capacity, severity: 'serious', label: 'Kapasite' }];
   }
+}
+
+/** Ekranlarda gösterilen anlık değerler: sensör ölçümleri sınıf değerinden, kişi sayısı kameradan. */
+export function metricValues(t: Telemetry | undefined, people: number | undefined): Record<MetricKey, number | undefined> {
+  return {
+    co2: t?.co2,
+    temp: t?.temp,
+    hum: t?.hum,
+    roomTemp: t?.roomTemp,
+    ductTemp: t?.ductTemp,
+    noise: t?.noise,
+    lux: t?.lux,
+    people,
+  };
 }
 
 export function formatValue(key: MetricKey, value: number | undefined): string {

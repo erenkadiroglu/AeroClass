@@ -4,16 +4,19 @@
  */
 
 /**
- * ESP32'den gelen tek bir ölçüm paketi (normalize edilmiş hâli).
+ * Ölçüm paketi (normalize edilmiş hâli). Hem tek bir sensör düğümünün paketi hem de üç düğümün birleştirilmiş
+ * "sınıf" değeri bu biçimdedir (bkz. `nodes.ts → combineNodes`).
  *
- * Sınıftaki sensörler: sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), ses (INMP441), ışık (BH1750),
- * pencere (MC-38 manyetik kontak), dış ortam ısısı ve menfez sıcaklığı (2 × DS18B20). Kapı sensörü ve fan
- * yoktur; bu alanlar gelse de yok sayılır.
+ * Sınıftaki sensörler üç ESP32 düğümüne dağılmıştır (Sol, Orta, Sağ): sıcaklık ve nem (DHT11), hava kalitesi
+ * (MQ-135), ses (INMP441), ışık (BH1750), iki pencere kontağı (MC-38 ×2), ısı (DS18B20, sınıf içi termometre) ve
+ * menfez sıcaklığı (DS18B20, tavan klimasının kanalında). Kapı sensörü ve fan yoktur; bu alanlar gelse de yok sayılır.
  */
 export interface Telemetry {
   /** Ölçüm zamanı (ms, epoch). Cihaz saati yoksa alış zamanı kullanılır. */
   ts: number;
   device: string;
+  /** Paketi gönderen düğüm (`sol`, `orta`, `sag`; eski tek düğümlü kurulumda `esp32`) */
+  node?: string;
   /** İç ortam sıcaklığı, °C (DHT11) */
   temp: number;
   /** Bağıl nem, % (DHT11) */
@@ -28,11 +31,13 @@ export interface Telemetry {
   noisePeak?: number;
   /** Aydınlık, lx (BH1750) */
   lux: number;
-  /** Dış ortam sıcaklığı (ısı), °C (DS18B20 #1, pencereden dışarıda) */
-  outTemp?: number;
-  /** Havalandırma menfezi sıcaklığı, °C (DS18B20 #2) */
+  /** Isı: sınıfın içindeki hava sıcaklığı, °C (DS18B20 dijital termometre, ±0,5 °C) */
+  roomTemp?: number;
+  /** Menfez: tavan klimasının hava kanalındaki sıcaklık, °C (DS18B20) */
   ductTemp?: number;
-  /** Pencere açık mı (MC-38). Sensör henüz bildirmediyse tanımsız. */
+  /** Pencere kontakları (MC-38), sırayla Pencere 1, Pencere 2…; `true` = açık */
+  windows?: boolean[];
+  /** Herhangi bir pencere açık mı. Sensör henüz bildirmediyse tanımsız. */
   window?: boolean;
   /** Wi-Fi sinyal gücü, dBm */
   rssi?: number;
@@ -56,7 +61,11 @@ export interface Occupancy {
   lowLight?: boolean;
 }
 
-export type NodeId = 'esp32' | 'vision';
+/**
+ * Cihaz kimliği: kişi sayım servisi `vision`, sensör düğümleri `sol`, `orta`, `sag` (eski tek düğümlü kurulumda
+ * `esp32`). Bilinmeyen bir düğüm adı da kabul edilir ve olduğu gibi gösterilir.
+ */
+export type NodeId = string;
 
 /** Kişi sayım servisinin bildirdiği kamera durumu (`status/vision` içindeki `camera` alanı). */
 export type CameraState = 'ok' | 'connecting' | 'no_signal';
@@ -84,7 +93,10 @@ export interface PreviewInfo {
 }
 
 /** Ölçülebilen ve grafiği çizilebilen büyüklükler. */
-export type MetricKey = 'co2' | 'temp' | 'hum' | 'noise' | 'lux' | 'people';
+export type MetricKey = 'co2' | 'temp' | 'hum' | 'roomTemp' | 'ductTemp' | 'noise' | 'lux' | 'people';
+
+/** Sensör düğümlerinden gelen (kamera dışındaki) ölçümler */
+export type SensorMetricKey = Exclude<MetricKey, 'people'>;
 
 export type Severity = 'good' | 'warning' | 'serious' | 'critical';
 

@@ -1,10 +1,14 @@
 import type { Advice } from '@/domain/evaluate';
 import { formatValue, METRICS } from '@/domain/metrics';
+import type { NodeSummary } from '@/domain/nodes';
+import { NODE_STATE_TEXT } from '@/domain/roomplan';
 import type { MetricKey, Severity } from '@/domain/types';
 import type { Point } from '@/store/live';
+import { ago, duration, num } from '@/utils/format';
 
 import { Icon } from './Icon';
 import { Sparkline } from './LineChart';
+import { toneVar } from './RoomPlan';
 import { sevColor, StatusTag } from './ui';
 
 /** Öneri listesi: sol kenar çizgisi ve simge durumu gösterir, etiket metinle tekrarlar. */
@@ -70,5 +74,40 @@ export function MetricCard({ metric, value, severity, history }: { metric: Metri
       <Sparkline points={history} color={color} />
       <span className="t-micro faint">{m.sensor}</span>
     </a>
+  );
+}
+
+/** Sensör düğümleri (Sol, Orta, Sağ): durum, sensörler, son veri, Wi-Fi sinyali ve çalışma süresi. */
+export function NodeList({ nodes, now }: { nodes: NodeSummary[]; now: number }) {
+  return (
+    <ul className="card flush node-list">
+      {nodes.map((n) => {
+        const st = NODE_STATE_TEXT[n.state];
+        const color = toneVar(st.tone);
+        const t = n.telemetry;
+        const meta = [
+          n.receivedAt ? `son veri ${ago(n.receivedAt, now)}` : undefined,
+          t?.rssi !== undefined ? `${num(t.rssi)} dBm` : undefined,
+          t?.uptime !== undefined ? `açık ${duration(t.uptime)}` : undefined,
+        ].filter(Boolean);
+        return (
+          <li key={n.id} className="list-row" aria-label={`${n.label} düğüm: ${st.value}. ${meta.join(', ')}`}>
+            <span className="node-dot" style={{ background: color }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <span className="strong" style={{ flex: 1 }}>
+                  {n.def ? `ESP32 · ${n.label}` : n.label}
+                </span>
+                <span className="t-micro strong" style={{ color: n.state === 'waiting' ? 'var(--text-dim)' : color }}>
+                  {st.value}
+                </span>
+              </div>
+              <div className="t-micro faint">{n.def ? n.def.sensors.join(' · ') : 'Tek düğümlü kurulum (v1)'}</div>
+              {meta.length ? <div className="t-micro dim tabular">{meta.join(' · ')}</div> : null}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -47,22 +47,67 @@ describe('evaluate', () => {
     assert.ok(!run({ window: true, co2: 950, temp: 20.5 }).advice.some((a) => a.id === 'window-close'));
   });
 
-  it('dışarısı soğuksa havalandırma bitince sınıf henüz soğumadan pencereyi kapatmayı önerir', () => {
-    const ev = run({ window: true, co2: 520, temp: 23, outTemp: 6 });
-    const a = ev.advice.find((x) => x.id === 'window-close');
+  it('klima ısıtırken pencere açıksa (havalandırma gerekmiyorsa) uyarır ve açık pencereyi adıyla söyler', () => {
+    const a = run({ window: true, windows: [false, true], co2: 700, temp: 22.5, roomTemp: 22.6, ductTemp: 36 }).advice.find((x) => x.id === 'hvac-window');
     assert.ok(a);
-    assert.match(a.detail, /Dışarısı 6/);
-    assert.ok(!run({ window: true, co2: 520, temp: 23, outTemp: 18 }).advice.some((x) => x.id === 'window-close'));
+    assert.match(a.title, /ısıtırken/);
+    assert.match(a.detail, /Pencere 2 açık/);
+    assert.match(a.detail, /menfez 36,0 °C/);
+    // Hava ağırken pencere açık olmalı: klima uyarısı verilmez.
+    assert.ok(!run({ window: true, co2: 1300, roomTemp: 22, ductTemp: 36 }).advice.some((x) => x.id === 'hvac-window'));
+    // Klima kapalıysa (menfez ≈ sınıf) uyarı yok.
+    assert.ok(!run({ window: true, co2: 700, roomTemp: 22, ductTemp: 23 }).advice.some((x) => x.id === 'hvac-window'));
   });
 
-  it('sınıf sıcak ve dışarısı serinse pencereyi açmayı önerir', () => {
-    const a = run({ window: false, temp: 27.5, outTemp: 15 }).advice.find((x) => x.id === 'temp-high');
+  it('sınıf sıcakken klima hâlâ ısıtıyorsa klimayı kısmayı önerir', () => {
+    const a = run({ temp: 27.5, roomTemp: 27.4, ductTemp: 38 }).advice.find((x) => x.id === 'temp-high');
     assert.ok(a);
-    assert.match(a.detail, /Dışarısı 15/);
+    assert.match(a.detail, /klima hâlâ ısıtıyor/);
+  });
+
+  it('sınıf soğukken klima soğutuyorsa klimayı kapatmayı önerir', () => {
+    const a = run({ temp: 17.5, roomTemp: 17.6, ductTemp: 12 }).advice.find((x) => x.id === 'temp-low');
+    assert.ok(a);
+    assert.match(a.detail, /hâlâ soğutuyor/);
+  });
+
+  it('boş sınıfta çalışan klimayı bildirir', () => {
+    assert.ok(run({ roomTemp: 22, ductTemp: 37 }, 0).advice.some((a) => a.id === 'empty-hvac'));
+    assert.ok(!run({ roomTemp: 22, ductTemp: 22.5 }, 0).advice.some((a) => a.id === 'empty-hvac'));
+  });
+
+  it('DHT11 ile DS18B20 arasında büyük fark varsa sensör konumunu kontrol ettirir', () => {
+    assert.ok(run({ temp: 25.5, roomTemp: 22 }).advice.some((a) => a.id === 'temp-mismatch'));
+    assert.ok(!run({ temp: 22.6, roomTemp: 22 }).advice.some((a) => a.id === 'temp-mismatch'));
+  });
+
+  it('ısı (DS18B20) eşiklere göre değerlendirilir, menfezin durumu yoktur', () => {
+    const ev = run({ roomTemp: 27.5, ductTemp: 40 });
+    assert.equal(ev.metric.roomTemp, 'serious');
+    assert.equal(ev.metric.ductTemp, undefined);
+  });
+
+  it('kopan düğümü adıyla bildirir; ölçümler diğer düğümlerle sürer', () => {
+    const ev = evaluate({
+      telemetry: base,
+      occupancy: { ts: now, count: 20 },
+      thresholds: DEFAULT_THRESHOLDS,
+      now,
+      nodes: [
+        { id: 'sol', label: 'Sol', state: 'online' },
+        { id: 'sag', label: 'Sağ', state: 'offline', def: { id: 'sag', label: 'Sağ', position: 'right', sensors: ['BH1750 ışık'] } },
+        { id: 'orta', label: 'Orta', state: 'waiting' },
+      ],
+    });
+    const a = ev.advice.find((x) => x.id === 'node-offline-sag');
+    assert.ok(a);
+    assert.equal(a.title, 'Sağ düğümden veri gelmiyor');
+    assert.ok(!ev.advice.some((x) => x.id === 'node-offline-orta'));
   });
 
   it('boş sınıfta açık pencereyi hatırlatır', () => {
     assert.ok(run({ window: true }, 0).advice.some((a) => a.id === 'empty-window'));
+    assert.match(run({ window: true, windows: [true, true] }, 0).advice.find((a) => a.id === 'empty-window')!.detail, /İki pencere de açık/);
     assert.ok(!run({ window: false }, 0).advice.some((a) => a.id === 'empty-window'));
   });
 

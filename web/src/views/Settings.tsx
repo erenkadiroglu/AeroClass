@@ -184,7 +184,9 @@ export function Settings() {
               <div style={{ background: 'var(--raised)', borderRadius: 10, padding: 12 }}>
                 <div className="t-micro dim">Dinlenen başlıklar</div>
                 <div className="mono" style={{ lineHeight: 1.6 }}>
-                  {tp.telemetry}
+                  {tp.telemetryAll} <span className="faint">← sol, orta, sag</span>
+                  <br />
+                  {tp.telemetry} <span className="faint">← eski tek düğüm (v1)</span>
                   <br />
                   {tp.occupancy}
                   <br />
@@ -284,8 +286,8 @@ export function Settings() {
             <div className="card">
               <div className="strong">AeroClass web paneli</div>
               <div className="t-small dim" style={{ marginBottom: 6 }}>
-                Akıllı sınıf ortam izleme sistemi. ESP32 sensör düğümü (ışık, ses, sıcaklık, nem, hava kalitesi, pencere), kamera ile anonim kişi
-                sayımı ve MQTT üzerinden gerçek zamanlı izleme.
+                Akıllı sınıf ortam izleme sistemi. Üç ESP32 sensör düğümü (Sol, Orta, Sağ: ışık, ses, sıcaklık, nem, ısı, menfez, hava kalitesi,
+                iki pencere), kamera ile anonim kişi sayımı ve EMQX Cloud (MQTT) üzerinden gerçek zamanlı izleme.
               </div>
               <AboutRow label="Sürüm" value={__APP_VERSION__} />
               <AboutRow label="Veri sözleşmesi" value={`v${CONTRACT_VERSION}`} />

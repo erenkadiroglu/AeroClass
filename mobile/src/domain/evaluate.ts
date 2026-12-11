@@ -1,4 +1,5 @@
 import { METRICS, metricSeverity, severityRank, worst } from './metrics';
+import { HVAC_TEXT, hvacMode, roomReference, type NodeSummary } from './nodes';
 import { occupancyView, type OccupancyView } from './occupancy';
 import type { MetricKey, NodeStatus, Occupancy, Severity, Telemetry, Thresholds } from './types';
 
@@ -31,11 +32,27 @@ export interface EvaluationInput {
   now: number;
   /** Bu süreden eski veriler "bayat" kabul edilir */
   staleAfterMs?: number;
+  /** Sensör düğümleri (Sol, Orta, Sağ): kopan düğüm ayrıca bildirilir */
+  nodes?: NodeSummary[];
 }
+
+/** DHT11 ile DS18B20 arasında bu kadar fark varsa sensörlerden biri yanlış ölçüyor olabilir (°C). */
+export const TEMP_MISMATCH_C = 3;
 
 const clamp = (v: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, v));
 const lerpScore = (v: number, good: number, bad: number) => clamp(100 - ((v - good) / (bad - good)) * 100);
 const fmt = (v: number, d = 0) => v.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
+
+const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1);
+
+/** "pencere açık", "Pencere 2 açık", "iki pencere de açık" */
+export function openWindowsText(windows: boolean[] | undefined): string {
+  if (!windows || windows.length <= 1) return 'pencere açık';
+  const open = windows.flatMap((w, i) => (w ? [i + 1] : []));
+  if (open.length === windows.length) return windows.length === 2 ? 'iki pencere de açık' : 'tüm pencereler açık';
+  if (open.length === 1) return `Pencere ${open[0]} açık`;
+  return `Pencere ${open.join(', ')} açık`;
+}
 
 /** Ağırlıklı ortam (konfor) skoru. Boş sınıfta aydınlık skora katılmaz. */
 export function comfortScore(t: Telemetry, th: Thresholds, people?: number): number {
@@ -118,7 +135,7 @@ export function occupancyAdvice(view: OccupancyView, visionKnown: boolean): Advi
   }
 }
 
-export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, now, staleAfterMs = 30_000 }: EvaluationInput): Evaluation {
+export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, now, staleAfterMs = 30_000, nodes = [] }: EvaluationInput): Evaluation {
   const advice: Advice[] = [];
   const metric: Partial<Record<MetricKey, Severity>> = {};
 
@@ -141,7 +158,7 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
           severity: 'warning',
           icon: 'access-point-network',
           title: 'Henüz ölçüm gelmedi',
-          detail: 'ESP32 bağlandığında değerler burada görünecek. Ayarlar sekmesinden bağlantıyı kontrol edin.',
+          detail: 'Sensör düğümleri (ESP32) bağlandığında değerler burada görünecek. Ayarlar sekmesinden bağlantıyı kontrol edin.',
         },
         ...cameraAdvice,
       ],
@@ -155,13 +172,26 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: 'serious',
       icon: 'access-point-network',
       title: 'Sensörlerden veri gelmiyor',
-      detail: `Son ölçüm ${fmt((now - t.ts) / 1000)} sn önce alındı. ESP32'nin gücünü ve Wi-Fi bağlantısını kontrol edin.`,
+      detail: `Son ölçüm ${fmt((now - t.ts) / 1000)} sn önce alındı. ESP32 düğümlerinin gücünü ve Wi-Fi bağlantısını kontrol edin.`,
     });
+  } else {
+    // Bir düğüm koptu ama diğerleri çalışıyor: ölçümler kalan düğümlerle sürer, kopan düğüm ayrıca bildirilir.
+    for (const n of nodes) {
+      if (n.state !== 'offline') continue;
+      advice.push({
+        id: `node-offline-${n.id}`,
+        severity: 'warning',
+        icon: 'access-point-network-off',
+        title: `${n.label} düğümden veri gelmiyor`,
+        detail: `${n.def ? `${n.def.sensors.join(', ')} ölçülemiyor; ` : ''}değerler diğer düğümlerle hesaplanıyor. Düğümün USB gücünü ve Wi-Fi bağlantısını kontrol edin.`,
+      });
+    }
   }
 
   (['co2', 'noise', 'temp', 'hum', 'lux'] as const).forEach((k) => {
     if (Number.isFinite(t[k]) && !(k === 'co2' && t.warmup)) metric[k] = metricSeverity(k, t[k], th);
   });
+  if (t.roomTemp !== undefined && Number.isFinite(t.roomTemp)) metric.roomTemp = metricSeverity('roomTemp', t.roomTemp, th);
   if (t.warmup) {
     advice.push({
       id: 'warmup',
@@ -219,17 +249,29 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
     });
   }
 
-  // Havalandırma tamamlandı, pencere hâlâ açık; sınıf soğumaya başladı ya da dışarısı soğuk
-  const coldOutside = t.outTemp !== undefined && t.outTemp < 12;
-  if (ok('co2') && ok('temp') && t.window && t.co2 < th.co2Warn - 300 && (t.temp < th.tempMin + 1.5 || coldOutside)) {
+  // — Klima (menfez sıcaklığı ile sınıf sıcaklığının farkı)
+  const room = roomReference(t);
+  const hvac = hvacMode(t.ductTemp, room);
+  const hvacOn = hvac === 'heating' || hvac === 'cooling';
+  const ductText = t.ductTemp !== undefined ? `menfez ${fmt(t.ductTemp, 1)} °C` : '';
+
+  // Havalandırma tamamlandı, pencere hâlâ açık; sınıf soğumaya başladı
+  if (ok('co2') && ok('temp') && t.window && t.co2 < th.co2Warn - 300 && t.temp < th.tempMin + 1.5) {
     advice.push({
       id: 'window-close',
       severity: 'warning',
       icon: 'window-closed-variant',
       title: 'Pencereyi kapatabilirsiniz',
-      detail: coldOutside
-        ? `Hava tazelendi (${fmt(t.co2)} ppm). Dışarısı ${fmt(t.outTemp!, 1)} °C; açık pencere ısı kaybına yol açıyor.`
-        : `Hava tazelendi (${fmt(t.co2)} ppm) ve sınıf soğuyor (${fmt(t.temp, 1)} °C). Açık pencere ısı kaybına yol açıyor.`,
+      detail: `Hava tazelendi (${fmt(t.co2)} ppm) ve sınıf soğuyor (${fmt(t.temp, 1)} °C). Açık pencere ısı kaybına yol açıyor.`,
+    });
+  } else if (hvacOn && t.window && (!ok('co2') || t.co2 < th.co2Warn) && (people === undefined || people > 0)) {
+    // Havalandırma gerekmiyorken klima açık ve pencere açık: enerji boşa gidiyor.
+    advice.push({
+      id: 'hvac-window',
+      severity: 'warning',
+      icon: 'air-conditioner',
+      title: `Klima ${hvac === 'heating' ? 'ısıtırken' : 'soğuturken'} pencere açık`,
+      detail: `Klima çalışıyor (${ductText}) ama ${openWindowsText(t.windows)}. Havalandırma bittiyse pencereyi kapatın; enerji boşa gidiyor.`,
     });
   }
 
@@ -265,11 +307,12 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: metric.temp === 'critical' ? 'critical' : 'serious',
       icon: 'thermometer-high',
       title: 'Sınıf çok sıcak',
-      detail: t.window
-        ? `${fmt(t.temp, 1)} °C. Kaloriferi kısın ya da güneş alan perdeleri kapatın.`
-        : t.outTemp !== undefined && t.outTemp < t.temp - 3
-          ? `${fmt(t.temp, 1)} °C. Dışarısı ${fmt(t.outTemp, 1)} °C; pencereyi kısa süre açmak odayı serinletir.`
-          : `${fmt(t.temp, 1)} °C. Kısa süreli havalandırma, kaloriferi kısmak ya da güneş alan perdeleri kapatmak odayı serinletir.`,
+      detail:
+        hvac === 'heating'
+          ? `${fmt(t.temp, 1)} °C ve klima hâlâ ısıtıyor (${ductText}). Klimanın sıcaklığını düşürün ya da kapatın.`
+          : t.window
+            ? `${fmt(t.temp, 1)} °C. Klimayı soğutmaya alın ya da güneş alan perdeleri kapatın.`
+            : `${fmt(t.temp, 1)} °C. Kısa süreli havalandırma, klimayı soğutmaya almak ya da güneş alan perdeleri kapatmak odayı serinletir.`,
     });
   } else if (t.temp < th.tempMin) {
     advice.push({
@@ -277,9 +320,12 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: metric.temp === 'critical' ? 'critical' : 'serious',
       icon: 'thermometer-low',
       title: 'Sınıf soğuk',
-      detail: t.window
-        ? `${fmt(t.temp, 1)} °C ve pencere açık. Havalandırma bittiyse pencereyi kapatın.`
-        : `${fmt(t.temp, 1)} °C. Konfor için en az ${fmt(th.tempMin)} °C önerilir.`,
+      detail:
+        hvac === 'cooling'
+          ? `${fmt(t.temp, 1)} °C ve klima hâlâ soğutuyor (${ductText}). Klimayı kapatın ya da ısıtmaya alın.`
+          : t.window
+            ? `${fmt(t.temp, 1)} °C ve ${openWindowsText(t.windows)}. Havalandırma bittiyse pencereyi kapatın.`
+            : `${fmt(t.temp, 1)} °C. Konfor için en az ${fmt(th.tempMin)} °C önerilir; klimayı ısıtmaya alabilirsiniz.`,
     });
   }
 
@@ -329,9 +375,28 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: 'warning',
       icon: 'window-open-variant',
       title: 'Boş sınıfta pencere açık',
-      detail: coldOutside
-        ? `Dışarısı ${fmt(t.outTemp!, 1)} °C. Çıkarken pencereyi kapatmayı unutmayın; sınıf boşuna soğuyor.`
-        : 'Çıkarken pencereyi kapatmayı unutmayın.',
+      detail: `${capitalize(openWindowsText(t.windows))}. Çıkarken pencereyi kapatmayı unutmayın.`,
+    });
+  }
+  if (people === 0 && hvacOn) {
+    advice.push({
+      id: 'empty-hvac',
+      severity: 'warning',
+      icon: 'air-conditioner',
+      title: 'Boş sınıfta klima çalışıyor',
+      detail: `Klima ${HVAC_TEXT[hvac!].toLocaleLowerCase('tr-TR')} (${ductText}). Sınıf boşsa kapatarak enerji tasarrufu yapın.`,
+    });
+  }
+
+  // — Sensör tutarlılığı: DHT11 ile DS18B20 aynı odayı ölçüyor; büyük fark bir sensörün ısı kaynağına yakın
+  // olduğunu (ör. MQ-135'in ısıtıcısı) ya da arızasını gösterir.
+  if (ok('temp') && t.roomTemp !== undefined && Number.isFinite(t.roomTemp) && Math.abs(t.temp - t.roomTemp) >= TEMP_MISMATCH_C) {
+    advice.push({
+      id: 'temp-mismatch',
+      severity: 'warning',
+      icon: 'thermometer-alert',
+      title: 'Sıcaklık sensörleri uyuşmuyor',
+      detail: `DHT11 ${fmt(t.temp, 1)} °C, DS18B20 ${fmt(t.roomTemp, 1)} °C ölçüyor. Bir sensör ısı kaynağına (MQ-135, ESP32, güneş) yakın olabilir; yerini kontrol edin.`,
     });
   }
 

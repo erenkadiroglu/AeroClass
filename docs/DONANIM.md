@@ -1,10 +1,37 @@
 # Donanım ve bağlantı rehberi
 
-> **Güncel kapsam (1.3.0):** Sınıftaki sensör düğümünde **BH1750** (ışık), **INMP441** (ses), **DHT11** (sıcaklık,
-> nem), **MQ-135** (hava kalitesi), **MC-38** (pencere) ve **2 × DS18B20** (dış ortam ısısı, menfez sıcaklığı)
-> kullanılıyor. **Kapı sensörü (ikinci MC-38) ve fan yoktur**; aşağıdaki listede ve pin haritasında bunlarla ilgili
-> satırlar (fan, takometre, 12 V fan beslemesi, kapı kontağı) ilk tasarımdan kalmadır, yalnızca bilgi içindir.
-> Uygulama ve web paneli `door` ve `fan` alanlarını yok sayar.
+> **Güncel kapsam (1.4.0): üç düğüm.** Sensörler sınıfa yayılmış **üç ESP32** üzerindedir (Sol, Orta, Sağ). Her
+> düğüm EMQX Cloud'a kendi kullanıcısıyla TLS üzerinden bağlanır ve yalnızca kendi ölçümlerini gönderir. **Kapı
+> sensörü yoktur. Fan şu an kullanılmıyor**; uygun bir fan bulunursa Orta düğüme geri eklenecek. Aşağıdaki
+> "Malzeme listesi" ve "Pin haritası" bölümleri ilk (tek düğümlü) tasarımdandır, yalnızca bilgi içindir.
+
+## Üç düğümlü kurulum (1.4.0)
+
+| Düğüm | Yeri | Sensörler | Ölçtüğü | MQTT kullanıcısı / başlık |
+| --- | --- | --- | --- | --- |
+| **Sol** (`sol-01`) | Pencere duvarı | BH1750, DS18B20, MC-38 ×2, INMP441, MQ-135 | Işık, **Isı** (sınıf içi termometre), Pencere 1–2, ses, hava kalitesi | `aeroclass-sol` · `telemetry/sol` |
+| **Orta** | Tavan kliması yanı | DHT11, DS18B20 | Sıcaklık, nem, **Menfez** (DS18B20 klima kanalının içinde) | `aeroclass-orta` · `telemetry/orta` |
+| **Sağ** | Karşı duvar | BH1750, DHT11, INMP441, MQ-135 | Işık, sıcaklık, nem, ses, hava kalitesi | `aeroclass-sag` · `telemetry/sag` |
+
+Montaj sırası (arkadaşımızın montaj rehberine göre): Orta → Sağ → Sol. Her düğüm USB şarj aletiyle (5 V, ≥ 2 A)
+beslenir.
+
+**Sol düğüm pinleri** (montaj rehberinden):
+
+| Sensör | Bağlantı | ESP32 pini |
+| --- | --- | --- |
+| BH1750 (I²C) | SDA / SCL | D21 / D22 |
+| DS18B20 (Isı, 1-Wire, 4,7 kΩ pull-up) | DATA | D4 |
+| MC-38 Pencere 1 / Pencere 2 | kontağın bir teli (diğeri GND, dahili pull-up) | D18 / D19 |
+| INMP441 (I²S) | SCK / WS / SD | D26 / D25 / D33 |
+| MQ-135 | AO → 10 kΩ + 22 kΩ gerilim bölücü | D34 (yalnızca giriş, ADC1) |
+
+Orta ve Sağ düğümler aynı pin düzenini kullanır (Sağ'da MQ-135 yine D34'te). DHT11 ve Orta'daki DS18B20'nin pinleri
+montaj rehberindeki ilgili sekmelerde yazar. Menfez sensörü (su geçirmez DS18B20) kablosuyla klima kanalının içine,
+hava akışına gelecek şekilde yerleştirilir; ucun metal kısmı kanal yüzeyine değmemelidir.
+
+**Ağ:** ESP32 yalnızca 2,4 GHz Wi-Fi'ye bağlanır. Okul ağı 8883 portunu engellerse ya da giriş sayfası (captive
+portal) istiyorsa düğümler telefonun hotspot'una bağlanır; EMQX Cloud internette olduğundan başka ayar gerekmez.
 
 ## Malzeme listesi
 

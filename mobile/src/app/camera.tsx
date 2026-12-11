@@ -204,7 +204,7 @@ export default function CameraScreen() {
           </View>
         ) : previewOpen ? (
           <View style={{ gap: space.md }}>
-            {appActive ? <CameraPreview viewUrl={preview.viewUrl} host={preview.host} /> : null}
+            {appActive ? <CameraPreview viewUrl={preview.viewUrl} host={preview.host} allowFullscreen /> : null}
             <View style={styles.previewBar}>
               <Txt variant="micro" tone="faint" style={{ flex: 1 }}>
                 Yerel ağdan doğrudan · {preview.host} · kaydedilmez

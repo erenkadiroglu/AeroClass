@@ -70,7 +70,9 @@ npm test
 | BH1750 | Sensörü elle kapat / fenerle aydınlat | < 10 lx / > 1000 lx | |
 | DHT11 | Avuç içine al | Sıcaklık ve nem yükselir | |
 | INMP441 | Sessiz oda / el çırpma, telefon ses ölçerle karşılaştır | Fark < 5 dB | |
-| DS18B20 ×2 | Sırayla elle ısıt | Doğru alan (dış ortam ısısı / menfez) değişir | |
+| DS18B20 (Sol) / DS18B20 (Orta) | Sırayla elle ısıt | Sol'da **Isı**, Orta'da **Menfez** değişir | |
+| MC-38 ×2 (Sol) | Mıknatısı sırayla uzaklaştır | Krokide yalnızca P1, sonra yalnızca P2 açık görünür | |
+| Üç düğüm | Bir düğümün fişini çek | 30 sn içinde o düğüm "Bağlantı yok", uyarı çıkar; diğer ölçümler sürer | |
 | MQ-135 | Isınma sonrası nefes ver | CO₂ belirgin yükselir, sonra düşer | |
 | MC-38 pencere | Mıknatısı ayır | Uygulamada ve panelde 2 sn içinde "Açık" | |
 | Wi-Fi kopması | Hotspot'u kapat-aç | ESP32 kendiliğinden yeniden bağlanır | |

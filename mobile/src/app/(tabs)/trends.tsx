@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { CompareChart } from '@/components/CompareChart';
 import { ConnectionBadge } from '@/components/ConnectionBadge';
 import { MetricChart } from '@/components/MetricChart';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { Txt } from '@/components/Txt';
-import { METRIC_ORDER } from '@/domain/metrics';
+import { METRIC_ORDER, metricValues } from '@/domain/metrics';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { RANGES, type RangeKey } from '@/hooks/useSeries';
 import { useLive } from '@/store/live';
@@ -17,10 +18,10 @@ export default function Trends() {
   const t = useLive((s) => s.telemetry);
   const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
-  const values = { co2: t?.co2, temp: t?.temp, hum: t?.hum, noise: t?.noise, lux: t?.lux, people: occ.people };
+  const values = metricValues(t, occ.people);
 
   return (
-    <Screen title="Grafikler" subtitle="Grafiğe dokunup kaydırarak değerleri okuyun" right={<ConnectionBadge />}>
+    <Screen title="Grafikler" subtitle="Dokunup kaydırarak değerleri okuyun; eğilim ve eşik dışı süre her grafiğin altında" right={<ConnectionBadge />}>
       <View style={{ marginTop: space.md, marginBottom: space.lg }}>
         <Segmented accessibilityLabel="Zaman aralığı" value={range} onChange={setRange} options={RANGES.map(({ value, label }) => ({ value, label }))} />
       </View>
@@ -30,6 +31,7 @@ export default function Trends() {
         </Txt>
       ) : null}
       <View style={{ gap: space.md }}>
+        <CompareChart range={range} />
         {METRIC_ORDER.map((k) => (
           <MetricChart key={k} metric={k} range={range} value={values[k]} severity={ev?.metric[k]} />
         ))}

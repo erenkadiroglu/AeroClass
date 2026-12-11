@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import type { Evaluation } from '@/domain/evaluate';
+import { SENSOR_METRICS } from '@/domain/metrics';
 import type {
   Channel,
   ConnectionState,
@@ -9,6 +10,7 @@ import type {
   NodeId,
   NodeStatus,
   Occupancy,
+  SensorMetricKey,
   Severity,
   Telemetry,
 } from '@/domain/types';
@@ -45,7 +47,24 @@ export const AGG_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_MESSAGES = 250;
 const MAX_ALERTS = 200;
 
-const emptyHistory = (): Record<MetricKey, Point[]> => ({ co2: [], temp: [], hum: [], noise: [], lux: [], people: [] });
+export const emptyHistory = (): Record<MetricKey, Point[]> => ({
+  co2: [],
+  temp: [],
+  hum: [],
+  roomTemp: [],
+  ductTemp: [],
+  noise: [],
+  lux: [],
+  people: [],
+});
+
+/** Bir sensör düğümünün son paketi (o düğümün kendi ölçümleri) ve telefona ulaştığı an */
+export interface SensorEntry {
+  telemetry: Telemetry;
+  receivedAt: number;
+}
+
+const metricValue = (t: Telemetry, k: SensorMetricKey): number | undefined => t[k];
 const emptyStats = (): Record<Channel, ChannelStats> => ({
   telemetry: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
   occupancy: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
@@ -57,7 +76,12 @@ export interface LiveState {
   connection: ConnectionState;
   connectionDetail?: string;
   connectedSince?: number;
+  /** Sınıf değeri: düğümlerin birleştirilmiş ölçümü (bkz. `combineNodes`) */
   telemetry?: Telemetry;
+  /** Her sensör düğümünün (sol, orta, sag) son paketi */
+  sensors: Record<string, SensorEntry>;
+  /** Düğüm bazında son 30 dakikanın ölçümleri (düğüm karşılaştırma grafikleri) */
+  nodeHistory: Record<string, Partial<Record<SensorMetricKey, Point[]>>>;
   occupancy?: Occupancy;
   nodes: Partial<Record<NodeId, NodeStatus>>;
   history: Record<MetricKey, Point[]>;
@@ -72,6 +96,7 @@ export interface LiveState {
   setConnection: (s: ConnectionState, detail?: string) => void;
   pushMessage: (m: FlowMessage) => void;
   setTelemetry: (t: Telemetry) => void;
+  setSensor: (node: string, t: Telemetry, receivedAt: number) => void;
   setOccupancy: (o: Occupancy) => void;
   setNode: (id: NodeId, s: NodeStatus) => void;
   setEvaluation: (e: Evaluation) => void;
@@ -84,18 +109,25 @@ export interface LiveState {
   resetSession: () => void;
 }
 
-function pushPoint(arr: Point[], p: Point, windowMs: number): Point[] {
+/** Aynı saniye içinde gelen noktalar tek nokta sayılır (üç düğüm aynı anda paket gönderince grafik zikzak yapmasın). */
+export const SAME_POINT_MS = 1000;
+
+export function pushPoint(arr: Point[], p: Point, windowMs: number): Point[] {
   const cutoff = p.t - windowMs;
   let start = 0;
   while (start < arr.length && arr[start]!.t < cutoff) start++;
   const next = start > 0 ? arr.slice(start) : arr.slice();
-  next.push(p);
+  const last = next.at(-1);
+  if (last && p.t >= last.t && p.t - last.t < SAME_POINT_MS) next[next.length - 1] = p;
+  else next.push(p);
   return next;
 }
 
 export const useLive = create<LiveState>()((set) => ({
   connection: 'idle',
   nodes: {},
+  sensors: {},
+  nodeHistory: {},
   history: emptyHistory(),
   minutely: emptyHistory(),
   messages: [],
@@ -133,10 +165,22 @@ export const useLive = create<LiveState>()((set) => ({
   setTelemetry: (t) =>
     set((s) => {
       const h = { ...s.history };
-      (['co2', 'temp', 'hum', 'noise', 'lux'] as const).forEach((k) => {
-        if (Number.isFinite(t[k])) h[k] = pushPoint(h[k], { t: t.ts, v: t[k] }, RAW_WINDOW_MS);
+      SENSOR_METRICS.forEach((k) => {
+        const v = metricValue(t, k);
+        if (v !== undefined && Number.isFinite(v)) h[k] = pushPoint(h[k], { t: t.ts, v }, RAW_WINDOW_MS);
       });
       return { telemetry: t, history: h };
+    }),
+
+  setSensor: (node, t, receivedAt) =>
+    set((s) => {
+      const prev = s.nodeHistory[node] ?? {};
+      const h: Partial<Record<SensorMetricKey, Point[]>> = { ...prev };
+      SENSOR_METRICS.forEach((k) => {
+        const v = metricValue(t, k);
+        if (v !== undefined && Number.isFinite(v)) h[k] = pushPoint(prev[k] ?? [], { t: t.ts, v }, RAW_WINDOW_MS);
+      });
+      return { sensors: { ...s.sensors, [node]: { telemetry: t, receivedAt } }, nodeHistory: { ...s.nodeHistory, [node]: h } };
     }),
 
   setOccupancy: (o) =>
@@ -160,6 +204,8 @@ export const useLive = create<LiveState>()((set) => ({
   resetSession: () =>
     set({
       telemetry: undefined,
+      sensors: {},
+      nodeHistory: {},
       occupancy: undefined,
       nodes: {},
       history: emptyHistory(),

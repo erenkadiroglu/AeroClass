@@ -1,6 +1,6 @@
 import { encodeVisionCommand, topics } from '@/domain/schema';
 import type { CameraState, VisionCommand } from '@/domain/types';
-import { SimulationEngine, type Scenario } from '@/services/simulation/engine';
+import { SIM_NODES, SimulationEngine, type Scenario, type SimNode } from '@/services/simulation/engine';
 
 import type { Backfill, DataSource, DataSourceHandlers, RawMessage } from './types';
 
@@ -8,8 +8,8 @@ const TELEMETRY_MS = 2000;
 const OCCUPANCY_MS = 3000;
 
 /**
- * Donanım yokken kullanılan veri kaynağı. Gerçek cihazların göndereceği MQTT mesajlarının
- * aynısını üretir; uygulamanın geri kalanı farkı görmez.
+ * Donanım yokken kullanılan veri kaynağı. Gerçek cihazların (üç ESP32 düğümü ve kişi sayım servisi)
+ * göndereceği MQTT mesajlarının aynısını üretir; uygulamanın geri kalanı farkı görmez.
  */
 export class SimulationDataSource implements DataSource {
   readonly kind = 'simulation' as const;
@@ -38,10 +38,11 @@ export class SimulationDataSource implements DataSource {
     const d = day.history(24 * 60, 60, now - 60_000);
     // Son 30 dakika: canlı akışla aynı motor ve hızda, 2 saniyede bir örnek
     const r = this.engine.history(900, TELEMETRY_MS / 1000, now - TELEMETRY_MS);
-    return {
-      recent: [...r.telemetry.map(toRaw(this.t.telemetry)), ...r.occupancy.map(toRaw(this.t.occupancy))],
-      daily: [...d.telemetry.map(toRaw(this.t.telemetry)), ...d.occupancy.map(toRaw(this.t.occupancy))],
-    };
+    const raw = (h: ReturnType<SimulationEngine['history']>) => [
+      ...SIM_NODES.flatMap((n) => h.nodes[n].map(toRaw(this.t.telemetryOf(n)))),
+      ...h.occupancy.map(toRaw(this.t.occupancy)),
+    ];
+    return { recent: raw(r), daily: raw(d) };
   }
 
   start(handlers: DataSourceHandlers) {
@@ -54,9 +55,9 @@ export class SimulationDataSource implements DataSource {
     // Gerçek bağlantıdaki gibi önce cihaz durumları (retained) gelir.
     setTimeout(() => {
       handlers.onConnection('online');
-      emit(this.t.statusOf('esp32'), { online: true, ip: '192.168.1.42', fw: '1.0.0-sim' });
+      SIM_NODES.forEach((n, i) => emit(this.t.statusOf(n), this.nodeStatus(n, i)));
       emit(this.t.statusOf('vision'), this.visionStatus());
-      emit(this.t.telemetry, this.engine.telemetryPayload());
+      this.emitNodes(Date.now());
       if (this.counting()) emit(this.t.occupancy, this.engine.occupancyPayload());
     }, 350);
 
@@ -66,7 +67,7 @@ export class SimulationDataSource implements DataSource {
         const now = Date.now();
         this.engine.step((now - last) / 1000);
         last = now;
-        emit(this.t.telemetry, this.engine.telemetryPayload(now));
+        this.emitNodes(now);
       }, TELEMETRY_MS),
       // Gerçek servis gibi: kamera görüntüsü yokken kişi sayısı yayımlanmaz.
       setInterval(() => this.counting() && emit(this.t.occupancy, this.engine.occupancyPayload()), OCCUPANCY_MS),
@@ -79,6 +80,20 @@ export class SimulationDataSource implements DataSource {
     this.handlers?.onConnection('idle');
     this.handlers = undefined;
     this.emit = undefined;
+  }
+
+  /** "Sağ düğüm koptu" senaryosunda Sağ düğüm susar. */
+  private nodeUp(n: SimNode): boolean {
+    return !(n === 'sag' && this.engine.state.scenario === 'node-lost');
+  }
+
+  private nodeStatus(n: SimNode, i: number) {
+    return this.nodeUp(n) ? { online: true, ip: `192.168.1.${41 + i}`, fw: '2.0.0-sim' } : { online: false };
+  }
+
+  private emitNodes(now: number) {
+    const p = this.engine.nodePayloads(now);
+    SIM_NODES.forEach((n) => this.nodeUp(n) && this.emit?.(this.t.telemetryOf(n), p[n]));
   }
 
   private cameraState(): CameraState {
@@ -108,10 +123,13 @@ export class SimulationDataSource implements DataSource {
 
   setScenario(s: Scenario) {
     const before = this.cameraState();
+    const sagBefore = this.nodeUp('sag');
     this.engine.setScenario(s);
     const after = this.cameraState();
     // Kamera durumu değişince gerçek servis gibi retained durum mesajı gönderilir.
     if (after !== before) this.emit?.(this.t.statusOf('vision'), this.visionStatus());
+    // Düğüm kopunca broker LWT'yi (çevrimdışı) yayımlar; geri gelince düğüm kendisi "çevrimiçi" yazar.
+    if (this.nodeUp('sag') !== sagBefore) this.emit?.(this.t.statusOf('sag'), this.nodeStatus('sag', 2));
   }
 
   get scenario(): Scenario {

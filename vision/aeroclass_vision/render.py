@@ -55,10 +55,13 @@ def annotate(
     max_h: int,
     blur_faces: bool = False,
     text_scale: float | None = None,
+    minimal: bool = False,
 ) -> np.ndarray:
     """Kareyi küçültür ve üstüne tespitleri çizer. Kaynak kare değiştirilmez.
 
     `text_scale`: yazı boyutu. Telefonda küçük gösterilen akış için büyük verilir; boşsa genişliğe göre seçilir.
+    `minimal`: uygulamadaki canlı görüntü için ayrıntılı bilgi kutusu yerine sağ altta küçük, yarı saydam bir
+    etiket ("12 kisi · 4.0 fps"). Bilgisayardaki önizleme penceresi ayrıntılı kutuyu kullanır.
     """
     h, w = image.shape[:2]
     k = fit_scale(w, h, max_w, max_h)
@@ -72,10 +75,21 @@ def annotate(
     for (x1, y1, x2, y2), (_, conf) in zip(boxes, people, strict=True):
         cv2.rectangle(img, (x1, y1), (x2, y2), GREEN, 2)
         cv2.circle(img, ((x1 + x2) // 2, y2), 4, GREEN, -1)  # sayım noktası (ayak)
-        cv2.putText(img, f"{conf:.2f}", (x1, max(14, y1 - 6)), FONT, scale * 0.8, GREEN, 1 if scale < 0.8 else 2)
+        if not minimal:
+            cv2.putText(img, f"{conf:.2f}", (x1, max(14, y1 - 6)), FONT, scale * 0.8, GREEN, 1 if scale < 0.8 else 2)
     if roi:
         poly = np.array([[x * w, y * h] for x, y in roi], dtype=np.int32)
         cv2.polylines(img, [poly], True, ROI_COLOR, 2)
+
+    if minimal:
+        shown = len(people) if count is None else count
+        tag = f"{shown} kisi  {fps:.1f} fps"
+        if light and light.grayscale:
+            tag += "  IR"
+        elif light and light.low_light:
+            tag += "  az isik"
+        _pill(img, tag, scale=scale * 0.6)
+        return img
 
     lines = [
         f"Bu karede: {len(people)} kisi   Yayinlanan: {'-' if count is None else count}",
@@ -101,6 +115,20 @@ def _text_box(img: np.ndarray, lines: list[str], scale: float) -> None:
     cv2.addWeighted(overlay, 0.55, img, 0.45, 0, img)
     for i, text in enumerate(lines):
         cv2.putText(img, text, (left + 10, top + step + i * step), FONT, scale, (255, 255, 255), thick, cv2.LINE_AA)
+
+
+def _pill(img: np.ndarray, text: str, scale: float) -> None:
+    """Sağ altta tek satırlık, yarı saydam küçük etiket. Görüntünün en fazla ~%5'ini kaplar."""
+    h, w = img.shape[:2]
+    thick = 1 if scale < 0.9 else 2
+    (tw, th), base = cv2.getTextSize(text, FONT, scale, thick)
+    pad_x, pad_y, margin = round(10 * scale) + 4, round(6 * scale) + 3, 8
+    x2, y2 = w - margin, h - margin
+    x1, y1 = max(0, x2 - tw - 2 * pad_x), max(0, y2 - th - base - 2 * pad_y)
+    overlay = img.copy()
+    cv2.rectangle(overlay, (x1, y1), (x2, y2), (0, 0, 0), -1)
+    cv2.addWeighted(overlay, 0.4, img, 0.6, 0, img)
+    cv2.putText(img, text, (x1 + pad_x, y2 - pad_y - base), FONT, scale, (255, 255, 255), thick, cv2.LINE_AA)
 
 
 def message_frame(width: int, height: int, lines: Sequence[str]) -> np.ndarray:

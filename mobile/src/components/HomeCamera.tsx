@@ -46,7 +46,7 @@ export function HomeCamera({ visible }: { visible: boolean }) {
       {preview.kind === 'ready' ? (
         watching ? (
           // Görüntüye dokunmak sayfa kaydırmayı engellemesin
-          <CameraPreview viewUrl={preview.viewUrl} host={preview.host} passTouches />
+          <CameraPreview viewUrl={preview.viewUrl} host={preview.host} passTouches allowFullscreen />
         ) : (
           <View style={styles.blank}>
             <Icon name="cctv" size={28} color="#888" />

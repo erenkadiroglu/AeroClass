@@ -44,6 +44,7 @@ describe('ortak veri hattı', () => {
 
   it('başlıktan kanalı bulur', () => {
     assert.equal(channelOf(`${base}/telemetry`), 'telemetry');
+    assert.equal(channelOf(`${base}/telemetry/sol`), 'telemetry');
     assert.equal(channelOf(`${base}/occupancy`), 'occupancy');
     assert.equal(channelOf(`${base}/status/vision`), 'status');
     assert.equal(channelOf(`${base}/cmd/vision`), 'command');
@@ -104,5 +105,49 @@ describe('ortak veri hattı', () => {
     pipeline.ingest(msg('telemetry', { temp: 'sıcak' }));
     assert.equal(useLive.getState().telemetry, undefined);
     assert.equal(useLive.getState().messages[0]?.valid, false);
+  });
+
+  it('üç düğümün paketlerini ayrı tutar ve sınıf değerini birleştirir', () => {
+    pipeline.ingest(msg('telemetry/sol', { lux: 420, roomTemp: 22.8, windows: [false, true], noise: 50, co2: 700 }));
+    pipeline.ingest(msg('telemetry/orta', { temp: 22, hum: 40, ductTemp: 35 }));
+    pipeline.ingest(msg('telemetry/sag', { lux: 380, temp: 23, hum: 44, noise: 46, co2: 640 }));
+    const s = useLive.getState();
+    assert.deepEqual(Object.keys(s.sensors).sort(), ['orta', 'sag', 'sol']);
+    assert.equal(s.telemetry?.temp, 22.5);
+    assert.equal(s.telemetry?.lux, 400);
+    assert.deepEqual(s.telemetry?.windows, [false, true]);
+    assert.equal(s.nodes.sag?.online, true);
+    assert.equal(s.nodeHistory.sol?.lux?.at(-1)?.v, 420);
+    assert.equal(s.history.ductTemp.at(-1)?.v, 35);
+  });
+
+  it('düğüm adını başlıkta yoksa paketten çıkarır; düğüm başına önceki değeri taşır', () => {
+    pipeline.ingest(msg('telemetry', { device: 'sol-01', lux: 420, noise: 50 }));
+    pipeline.ingest(msg('telemetry', { node: 'sag', lux: 380 }));
+    pipeline.ingest(msg('telemetry', { device: 'sol-01', lux: 440 }));
+    const s = useLive.getState();
+    assert.deepEqual(Object.keys(s.sensors).sort(), ['sag', 'sol']);
+    assert.equal(s.sensors.sol?.telemetry.noise, 50);
+    assert.equal(s.telemetry?.lux, 410);
+  });
+
+  it('kopan düğüm çevrimdışı olur, adıyla bildirilir ve sınıf değerinden çıkarılır', () => {
+    pipeline.ingest(msg('telemetry/sol', { lux: 420, co2: 700, noise: 50 }));
+    pipeline.ingest(msg('telemetry/sag', { lux: 380, co2: 640, noise: 46 }));
+    clock = T0 + NODE_TIMEOUT_MS + 1_000;
+    pipeline.ingest(msg('telemetry/sol', { lux: 420, co2: 700, noise: 50 }));
+    pipeline.checkNodes();
+    const s = useLive.getState();
+    assert.equal(s.nodes.sag?.online, false);
+    assert.equal(s.nodes.sol?.online, true);
+    assert.equal(s.telemetry?.lux, 420);
+    assert.ok(adviceIds().includes('node-offline-sag'));
+  });
+
+  it('düğümün LWT mesajı (status/sag) onu çevrimdışı yapar', () => {
+    pipeline.ingest(msg('telemetry/sag', { lux: 380 }));
+    pipeline.ingest(msg('status/sag', { online: false }));
+    assert.equal(useLive.getState().nodes.sag?.online, false);
+    assert.equal(useLive.getState().messages[0]?.valid, true);
   });
 });

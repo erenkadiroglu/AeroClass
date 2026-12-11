@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -6,6 +7,7 @@ import { previewErrorText } from '@/domain/preview';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 
+import { FullscreenButton } from './FullscreenButton';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 
@@ -15,14 +17,19 @@ export interface CameraPreviewProps {
   host: string;
   /** Görüntü dokunuşları almaz; üstteki kaydırılabilir sayfa görüntünün üstünden de kaydırılabilsin diye */
   passTouches?: boolean;
+  /** Sağ altta tam ekran düğmesi (telefonda yatay tam ekran sayfası, tarayıcıda Fullscreen API) */
+  allowFullscreen?: boolean;
+  /** Çerçevesiz, bulunduğu alanı dolduran görünüm (tam ekran sayfası için) */
+  fill?: boolean;
 }
 
 /**
  * Sayım servisinin yerel ağdaki canlı görüntüsü (MJPEG, kişi kutularıyla). Görüntü buluta gitmez.
  * Ekran kapanınca bağlantı da kapanır; servis kimse izlemiyorken görüntü üretmez.
  */
-export function CameraPreview({ viewUrl, host, passTouches }: CameraPreviewProps) {
+export function CameraPreview({ viewUrl, host, passTouches, allowFullscreen, fill }: CameraPreviewProps) {
   const c = useTheme();
+  const router = useRouter();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
@@ -35,7 +42,7 @@ export function CameraPreview({ viewUrl, host, passTouches }: CameraPreviewProps
   };
 
   return (
-    <View style={[styles.frame, { borderColor: c.line }]}>
+    <View style={fill ? styles.fill : [styles.frame, { borderColor: c.line }]}>
       {error ? (
         <View style={[styles.center, { backgroundColor: c.raised }]}>
           <Icon name="wifi-off" size={28} color={c.status.warning} />
@@ -85,6 +92,7 @@ export function CameraPreview({ viewUrl, host, passTouches }: CameraPreviewProps
               </Txt>
             </View>
           ) : null}
+          {allowFullscreen && !loading ? <FullscreenButton onPress={() => router.push('/live')} /> : null}
         </>
       )}
     </View>
@@ -93,6 +101,7 @@ export function CameraPreview({ viewUrl, host, passTouches }: CameraPreviewProps
 
 const styles = StyleSheet.create({
   frame: { aspectRatio: 16 / 9, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#000', borderWidth: StyleSheet.hairlineWidth },
+  fill: { flex: 1, backgroundColor: '#000' },
   web: { flex: 1, backgroundColor: '#000' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.lg },
   retry: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, minHeight: 40, borderRadius: radius.md, borderWidth: 1 },

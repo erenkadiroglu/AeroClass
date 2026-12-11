@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { combineNodes } from '../../domain/nodes';
 import { parseOccupancy, parseTelemetry } from '../../domain/schema';
-import { SimulationEngine } from './engine';
+import { SIM_NODES, SimulationEngine } from './engine';
 
 describe('simülasyon motoru', () => {
   it('sözleşmeye uygun mesajlar üretir', () => {
     const e = new SimulationEngine({ seed: 1 });
     for (let i = 0; i < 200; i++) {
       e.step(2);
-      assert.ok(parseTelemetry(JSON.stringify(e.telemetryPayload())), 'telemetri geçersiz');
+      const p = e.nodePayloads();
+      for (const n of SIM_NODES) assert.ok(parseTelemetry(JSON.stringify(p[n])), `${n} telemetrisi geçersiz`);
       assert.ok(parseOccupancy(JSON.stringify(e.occupancyPayload())), 'kişi sayımı geçersiz');
     }
   });
@@ -31,9 +33,51 @@ describe('simülasyon motoru', () => {
     assert.ok(e.state.co2 < before - 200);
   });
 
-  it('yalnızca sınıftaki sensörlerin verisini üretir (kapı ve fan yok)', () => {
-    const p = new SimulationEngine({ seed: 4 }).telemetryPayload();
-    assert.deepEqual(Object.keys(p).sort(), ['co2', 'device', 'ductTemp', 'hum', 'lux', 'noise', 'noisePeak', 'outTemp', 'rssi', 'temp', 'ts', 'uptime', 'v', 'window']);
+  it('her düğüm yalnızca montaj rehberindeki sensörlerini gönderir (kapı ve fan yok)', () => {
+    const p = new SimulationEngine({ seed: 4 }).nodePayloads();
+    const meta = ['device', 'node', 'rssi', 'ts', 'uptime', 'v'];
+    const keys = (o: object) => Object.keys(o).filter((k) => !meta.includes(k)).sort();
+    assert.deepEqual(keys(p.sol), ['co2', 'lux', 'noise', 'noisePeak', 'roomTemp', 'warmup', 'windows']);
+    assert.deepEqual(keys(p.orta), ['ductTemp', 'hum', 'temp']);
+    assert.deepEqual(keys(p.sag), ['co2', 'hum', 'lux', 'noise', 'noisePeak', 'temp', 'warmup']);
+    assert.equal(p.sol.windows.length, 2);
+  });
+
+  it('üç düğümün birleşimi tüm sınıf ölçümlerini verir', () => {
+    const e = new SimulationEngine({ seed: 5 });
+    e.step(30);
+    const p = e.nodePayloads(1_000_000);
+    const room = combineNodes(
+      SIM_NODES.map((n) => ({ node: n, telemetry: parseTelemetry(JSON.stringify(p[n]), 1_000_000)!, receivedAt: 1_000_000 })),
+      1_000_000,
+    )!;
+    for (const k of ['co2', 'temp', 'hum', 'noise', 'lux'] as const) assert.ok(Number.isFinite(room[k]), k);
+    assert.ok(room.roomTemp !== undefined && room.ductTemp !== undefined);
+    assert.equal(room.windows?.length, 2);
+  });
+
+  it('klima termostatla ısıtır; menfez ısıtırken sınıftan belirgin şekilde sıcaktır', () => {
+    const e = new SimulationEngine({ seed: 6 });
+    e.setScenario('lesson');
+    e.state.temp = 20;
+    for (let i = 0; i < 5; i++) e.step(2);
+    assert.equal(e.state.hvac, 'heating');
+    assert.ok(e.state.ductTemp - e.state.temp > 4);
+    // Sınıf ısınınca termostat klimayı kapatır; menfez sınıf sıcaklığına iner.
+    let off = false;
+    for (let i = 0; i < 300 && !off; i++) {
+      e.step(2);
+      off = String(e.state.hvac) === 'off';
+    }
+    assert.ok(off);
+  });
+
+  it('"klima açıkken pencere açık" senaryosu Pencere 2\'yi açar ve klimayı çalıştırır', () => {
+    const e = new SimulationEngine({ seed: 7 });
+    e.setScenario('hvac-window');
+    for (let i = 0; i < 40; i++) e.step(2);
+    assert.deepEqual(e.state.windows, [false, true]);
+    assert.equal(e.state.hvac, 'heating');
   });
 });
 

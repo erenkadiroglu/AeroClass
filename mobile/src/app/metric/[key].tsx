@@ -8,15 +8,16 @@ import { Segmented } from '@/components/Segmented';
 import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { formatValue, metricGuides, METRICS } from '@/domain/metrics';
+import { nodeLabel, compareNodes, HVAC_TEXT, hvacMode, roomReference } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
-import type { MetricKey } from '@/domain/types';
+import type { MetricKey, SensorMetricKey } from '@/domain/types';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { RANGES, useSeries, type RangeKey } from '@/hooks/useSeries';
 import { useLive } from '@/store/live';
 import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { clock, num } from '@/utils/format';
+import { ago, clock, num } from '@/utils/format';
 
 export default function MetricDetail() {
   const c = useTheme();
@@ -44,6 +45,16 @@ export default function MetricDetail() {
       : [];
   const { points } = useSeries(metric, range);
   const recent = points.slice(-8).reverse();
+  const sensors = useLive((s) => s.sensors);
+  const nodeRows =
+    metric === 'people'
+      ? []
+      : Object.keys(sensors)
+          .filter((id) => Number.isFinite(sensors[id]!.telemetry[metric as SensorMetricKey] as number))
+          .sort(compareNodes)
+          .map((id) => ({ id, v: sensors[id]!.telemetry[metric as SensorMetricKey] as number, at: sensors[id]!.receivedAt }));
+  const guides = metricGuides(metric, thresholds);
+  const hvac = metric === 'ductTemp' ? hvacMode(t?.ductTemp, roomReference(t)) : undefined;
 
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.pad}>
@@ -96,7 +107,14 @@ export default function MetricDetail() {
       <Txt variant="heading" style={{ marginTop: space.xl, marginBottom: space.sm }}>
         Eşikler
       </Txt>
-      {metricGuides(metric, thresholds).map((g) => (
+      {guides.length === 0 ? (
+        <Txt tone="dim">
+          Bu ölçüm için iyi/kötü eşiği yok. Menfez sıcaklığı sınıfın ısısıyla karşılaştırılarak klimanın çalışma durumu
+          çıkarılır: menfez sınıftan en az 4 °C sıcaksa ısıtıyor, 4 °C soğuksa soğutuyor sayılır.
+          {hvac ? ` Şu an: ${HVAC_TEXT[hvac]}.` : ''}
+        </Txt>
+      ) : null}
+      {guides.map((g) => (
         <View key={g.label} style={[styles.line, { borderColor: c.line }]}>
           <StatusTag severity={g.severity} label={g.label} compact />
           <Txt variant="bodyStrong" tabular>
@@ -104,6 +122,29 @@ export default function MetricDetail() {
           </Txt>
         </View>
       ))}
+
+      {nodeRows.length > 1 ? (
+        <>
+          <Txt variant="heading" style={{ marginTop: space.xl, marginBottom: space.sm }}>
+            Düğümlere göre
+          </Txt>
+          <View style={[styles.table, { borderColor: c.line, backgroundColor: c.surface }]} accessibilityRole="list">
+            {nodeRows.map((r, i) => (
+              <View key={r.id} style={[styles.tr, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+                <Txt variant="small" tone="dim">
+                  {nodeLabel(r.id)} · {ago(r.at)}
+                </Txt>
+                <Txt variant="smallStrong" tabular>
+                  {formatValue(metric, r.v)} {def.unit}
+                </Txt>
+              </View>
+            ))}
+          </View>
+          <Txt variant="small" tone="faint" style={{ marginTop: space.xs }}>
+            {metric === 'co2' || metric === 'noise' ? 'Ana ekranda en kötü (en yüksek) değer gösterilir.' : 'Ana ekranda düğümlerin ortalaması gösterilir.'}
+          </Txt>
+        </>
+      ) : null}
 
       <Txt variant="heading" style={{ marginTop: space.xl, marginBottom: space.sm }}>
         Son değerler

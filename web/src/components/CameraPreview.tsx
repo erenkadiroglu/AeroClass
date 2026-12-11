@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { previewErrorText } from '@/domain/preview';
 
@@ -9,9 +9,23 @@ import { Icon } from './Icon';
 /**
  * Sınıftaki bilgisayarın yerel ağda sunduğu canlı görüntü (MJPEG). Görüntü buluta hiç gitmez: tarayıcı onu
  * doğrudan bilgisayardan alır. Sekme arka plana geçince akış kesilir, geri gelince yeniden bağlanır.
+ * Sağ alttaki düğme (ya da görüntüye çift tıklama / F tuşu) tam ekrana geçirir; Esc ile çıkılır.
  */
-export function CameraPreview({ viewUrl, host }: { viewUrl: string; host: string }) {
+export function CameraPreview({ viewUrl, host, label }: { viewUrl: string; host: string; label?: string }) {
   const visible = usePageVisible();
+  const frame = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+
+  useEffect(() => {
+    const on = () => setFull(!!frame.current && document.fullscreenElement === frame.current);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void frame.current?.requestFullscreen().catch(() => undefined);
+  };
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const streamUrl = viewUrl.replace('/view?', '/stream.mjpg?');
@@ -54,7 +68,16 @@ export function CameraPreview({ viewUrl, host }: { viewUrl: string; host: string
   }
 
   return (
-    <div className="preview-frame">
+    <div
+      ref={frame}
+      className={`preview-frame live${full ? ' is-full' : ''}`}
+      tabIndex={0}
+      aria-label="Canlı görüntü. Tam ekran için F tuşu."
+      onDoubleClick={toggleFull}
+      onKeyDown={(e) => {
+        if (e.key === 'f' || e.key === 'F') toggleFull();
+      }}
+    >
       <span className="preview-wait t-small">
         <Icon name="progress-clock" size={18} /> Görüntü bekleniyor…
       </span>
@@ -69,6 +92,15 @@ export function CameraPreview({ viewUrl, host }: { viewUrl: string; host: string
           onError={() => setError(previewErrorText(host))}
         />
       ) : null}
+      {full ? (
+        <div className="preview-top">
+          <span className="strong">{label ?? 'Canlı görüntü'}</span>
+          <span className="t-small">Yerel ağdan doğrudan · {host} · kaydedilmez</span>
+        </div>
+      ) : null}
+      <button type="button" className="preview-fs" onClick={toggleFull} title={full ? 'Tam ekrandan çık (Esc)' : 'Tam ekran (F)'} aria-label={full ? 'Tam ekrandan çık' : 'Tam ekran'}>
+        <Icon name={full ? 'fullscreen-exit' : 'fullscreen'} size={22} />
+      </button>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { scoreSeverity } from '@/domain/evaluate';
-import { formatValue, METRICS } from '@/domain/metrics';
+import { formatValue, METRICS, metricValues } from '@/domain/metrics';
 import type { MetricKey } from '@/domain/types';
 import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
 import { useNow } from '@/hooks/useNow';
@@ -33,7 +33,7 @@ export function Classroom() {
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
 
-  const values: Partial<Record<MetricKey, number>> = { co2: t?.co2, temp: t?.temp, noise: t?.noise, hum: t?.hum, lux: t?.lux, people: occ.people };
+  const values = metricValues(t, occ.people);
   const advice = (ev?.advice ?? []).slice(0, 3);
   const scoreColor = ev?.score != null ? `var(--${scoreSeverity(ev.score)})` : 'var(--text-faint)';
 

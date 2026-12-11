@@ -1,9 +1,10 @@
 import { evaluate } from '@/domain/evaluate';
-import { severityRank } from '@/domain/metrics';
+import { SENSOR_METRICS, severityRank } from '@/domain/metrics';
+import { combineNodes, LEGACY_NODE, nodeSummaries, resolveNodeId, VISION_NODE } from '@/domain/nodes';
 import { parseOccupancy, parseStatus, parseTelemetry } from '@/domain/schema';
-import type { Channel, MetricKey, NodeId, SourceMode, Thresholds, VisionCommand } from '@/domain/types';
+import type { Channel, MetricKey, SourceMode, Telemetry, Thresholds, VisionCommand } from '@/domain/types';
 import type { Scenario } from '@/services/simulation/engine';
-import { useLive, type Point } from '@/store/live';
+import { emptyHistory, useLive, type Point, type SensorEntry } from '@/store/live';
 
 import { SimulationDataSource } from './datasource/simulation';
 import type { Backfill, DataSource, MqttConfig, RawMessage } from './datasource/types';
@@ -44,15 +45,41 @@ export interface PipelinePlatform {
   now?: () => number;
 }
 
-const METRIC_KEYS = ['co2', 'temp', 'hum', 'noise', 'lux'] as const;
-
 export function channelOf(topic: string): Channel | undefined {
-  if (topic.endsWith('/telemetry')) return 'telemetry';
+  if (/\/telemetry(\/[^/]+)?$/.test(topic)) return 'telemetry';
   if (topic.endsWith('/occupancy')) return 'occupancy';
   if (topic.includes('/status/')) return 'status';
   if (topic.includes('/cmd/')) return 'command';
   return undefined;
 }
+
+/** `…/telemetry/sol` → `sol`; v1'in tek başlığında (`…/telemetry`) undefined */
+function topicNode(topic: string): string | undefined {
+  const m = /\/telemetry\/([^/]+)$/.exec(topic);
+  return m ? resolveNodeId(m[1]) : undefined;
+}
+
+/**
+ * Bir telemetri mesajını düğümüne göre ayrıştırır. Düğüm adı önce başlıktan, yoksa paketteki `node`/`device`
+ * alanından çıkarılır; ikisi de yoksa v1'in tek düğümü (`esp32`) kabul edilir. Pakette olmayan ölçümler aynı
+ * düğümün önceki paketinden taşınır.
+ */
+function parseNodeTelemetry(
+  topic: string,
+  payload: string,
+  receivedAt: number,
+  prevOf: (node: string) => Telemetry | undefined,
+): { node: string; telemetry: Telemetry } | null {
+  const first = parseTelemetry(payload, receivedAt);
+  if (!first) return null;
+  const node = topicNode(topic) ?? resolveNodeId(first.node ?? first.device) ?? LEGACY_NODE;
+  const prev = prevOf(node);
+  const t = prev ? parseTelemetry(payload, receivedAt, prev)! : first;
+  return { node, telemetry: { ...t, node } };
+}
+
+const sensorPackets = (sensors: Record<string, SensorEntry>) =>
+  Object.entries(sensors).map(([node, e]) => ({ node, telemetry: e.telemetry, receivedAt: e.receivedAt }));
 
 export interface Pipeline {
   start: () => void;
@@ -120,7 +147,14 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
     const live = useLive.getState();
     const { thresholds, notifications } = platform.settings();
     const t = now();
-    const ev = evaluate({ telemetry: live.telemetry, occupancy: live.occupancy, vision: live.nodes.vision, thresholds, now: t });
+    const ev = evaluate({
+      telemetry: live.telemetry,
+      occupancy: live.occupancy,
+      vision: live.nodes.vision,
+      thresholds,
+      now: t,
+      nodes: nodeSummaries(live.sensors, live.nodes),
+    });
     live.setEvaluation(ev);
 
     // Uyarı üretimi: yalnızca ciddi ve kritik durumlar, belirli bir süre devam ederse.
@@ -148,12 +182,19 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
     let valid = true;
     if (msg.direction === 'in') {
       if (channel === 'telemetry') {
-        const t = parseTelemetry(msg.payload, msg.receivedAt, live.telemetry);
-        valid = !!t;
-        if (t) {
-          live.setTelemetry(t);
-          METRIC_KEYS.forEach((k) => Number.isFinite(t[k]) && aggregate(k, t.ts, t[k]));
-          if (!live.nodes.esp32?.online) live.setNode('esp32', { ...live.nodes.esp32, online: true, ts: msg.receivedAt });
+        const r = parseNodeTelemetry(msg.topic, msg.payload, msg.receivedAt, (n) => live.sensors[n]?.telemetry);
+        valid = !!r;
+        if (r) {
+          live.setSensor(r.node, r.telemetry, msg.receivedAt);
+          // Sınıf değeri: tüm düğümlerin son paketlerinden (kopan düğüm hariç) yeniden hesaplanır.
+          const room = combineNodes(sensorPackets(useLive.getState().sensors), msg.receivedAt)!;
+          live.setTelemetry(room);
+          SENSOR_METRICS.forEach((k) => {
+            const v = room[k];
+            if (v !== undefined && Number.isFinite(v)) aggregate(k, room.ts, v);
+          });
+          const n = live.nodes[r.node];
+          if (!n?.online) live.setNode(r.node, { ...n, online: true, ts: msg.receivedAt });
         }
       } else if (channel === 'occupancy') {
         const o = parseOccupancy(msg.payload, msg.receivedAt);
@@ -164,10 +205,11 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
           if (!live.nodes.vision?.online) live.setNode('vision', { ...live.nodes.vision, online: true, ts: msg.receivedAt });
         }
       } else if (channel === 'status') {
-        const node = msg.topic.split('/').pop() as NodeId;
+        const last = msg.topic.split('/').pop();
+        const node = last === VISION_NODE ? VISION_NODE : resolveNodeId(last);
         const s = parseStatus(msg.payload, msg.receivedAt);
-        valid = !!s && (node === 'esp32' || node === 'vision');
-        if (s && valid) live.setNode(node, s);
+        valid = !!s && !!node;
+        if (s && node) live.setNode(node, s);
       }
     }
 
@@ -189,34 +231,50 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
   /** Simülasyonun ürettiği geçmişi, akış günlüğüne ve uyarılara karıştırmadan grafiklere yükler. */
   function applyBackfill(b: Backfill) {
     const toSeries = (msgs: RawMessage[]) => {
-      const out: Record<MetricKey, Point[]> = { co2: [], temp: [], hum: [], noise: [], lux: [], people: [] };
-      for (const m of msgs) {
-        if (m.topic.endsWith('/telemetry')) {
-          const t = parseTelemetry(m.payload, m.receivedAt);
-          if (t) METRIC_KEYS.forEach((k) => Number.isFinite(t[k]) && out[k].push({ t: t.ts, v: t[k] }));
+      const out = emptyHistory();
+      const perNode: Record<string, Partial<Record<MetricKey, Point[]>>> = {};
+      const sensors: Record<string, SensorEntry> = {};
+      for (const m of [...msgs].sort((a, b) => a.receivedAt - b.receivedAt)) {
+        if (channelOf(m.topic) === 'telemetry') {
+          const r = parseNodeTelemetry(m.topic, m.payload, m.receivedAt, (n) => sensors[n]?.telemetry);
+          if (!r) continue;
+          sensors[r.node] = { telemetry: r.telemetry, receivedAt: m.receivedAt };
+          const room = combineNodes(sensorPackets(sensors), m.receivedAt)!;
+          const nh = (perNode[r.node] ??= {});
+          SENSOR_METRICS.forEach((k) => {
+            const v = room[k];
+            if (v !== undefined && Number.isFinite(v)) out[k].push({ t: room.ts, v });
+            const nv = r.telemetry[k];
+            if (nv !== undefined && Number.isFinite(nv)) (nh[k] ??= []).push({ t: r.telemetry.ts, v: nv });
+          });
         } else {
           const o = parseOccupancy(m.payload, m.receivedAt);
           if (o) out.people.push({ t: o.ts, v: o.count });
         }
       }
-      return out;
+      return { series: out, perNode };
     };
-    useLive.setState({ history: toSeries(b.recent), minutely: toSeries(b.daily) });
+    const recent = toSeries(b.recent);
+    useLive.setState({ history: recent.series, nodeHistory: recent.perNode, minutely: toSeries(b.daily).series });
   }
 
   function checkNodes() {
     const live = useLive.getState();
     const t = now();
-    (['esp32', 'vision'] as const).forEach((id) => {
+    const ids = new Set([VISION_NODE, ...Object.keys(live.nodes), ...Object.keys(live.sensors)]);
+    ids.forEach((id) => {
       const n = live.nodes[id];
       // Kamera görüntüsü yokken ya da sayım duraklatılmışken servis bilerek sayı göndermez; bu bir çökme
       // değildir. Servisin gerçekten kapandığını broker LWT ile bildirir.
-      if (id === 'vision' && ((n?.camera && n.camera !== 'ok') || n?.paused)) return;
+      if (id === VISION_NODE && ((n?.camera && n.camera !== 'ok') || n?.paused)) return;
       const occ = live.occupancy;
       // Yaş, mesajın bu cihaza ulaştığı andan ölçülür: göndericinin saati yanlış olsa da sonuç doğru kalır.
-      const lastData = id === 'esp32' ? live.telemetry?.ts : occ ? (occ.receivedAt ?? occ.ts) : undefined;
+      const lastData = id === VISION_NODE ? (occ ? (occ.receivedAt ?? occ.ts) : undefined) : live.sensors[id]?.receivedAt;
       if (n?.online && lastData && t - lastData > NODE_TIMEOUT_MS) live.setNode(id, { ...n, online: false, ts: t });
     });
+    // Kopan düğümün ölçümleri sınıf değerinden çıkarılır (grafiğe yeni nokta eklenmez).
+    const packets = sensorPackets(live.sensors);
+    if (packets.length) useLive.setState({ telemetry: combineNodes(packets, t) });
     reevaluate();
   }
 

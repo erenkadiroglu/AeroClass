@@ -20,6 +20,8 @@ export interface Palette {
   chalk: string;
   status: Record<Severity, string>;
   statusSoft: Record<Severity, string>;
+  /** Çok serili grafikler (Sol/Orta/Sağ düğüm, karşılaştırma) için birbirinden ayrılan çizgi renkleri */
+  series: [string, string, string];
 }
 
 export const dark: Palette = {
@@ -34,6 +36,7 @@ export const dark: Palette = {
   accent: '#8EC5E8',
   onAccent: '#0F1E27',
   chalk: '#DDE3DA',
+  series: ['#8EC5E8', '#C6A6F0', '#E8B07E'],
   status: { good: '#7FD1A8', warning: '#EBCB6B', serious: '#F0904F', critical: '#F26D9C' },
   statusSoft: {
     good: 'rgba(127,209,168,0.14)',
@@ -56,6 +59,7 @@ export const light: Palette = {
   accent: '#1D6796',
   onAccent: '#FFFFFF',
   chalk: '#2E4038',
+  series: ['#1D6796', '#7E4FB0', '#A85A12'],
   status: { good: '#1C8556', warning: '#9A7300', serious: '#C4480F', critical: '#B8215F' },
   statusSoft: {
     good: 'rgba(28,133,86,0.10)',

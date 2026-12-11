@@ -206,3 +206,21 @@ def test_blur_heads_changes_only_the_head_region():
     legs = (slice(120, 180), slice(50, 150))
     assert not np.array_equal(img[head], before[head])
     assert np.array_equal(img[legs], before[legs])
+
+
+def test_minimal_overlay_covers_little_of_the_frame():
+    """Uygulamadaki akışta bilgi etiketi küçük kalır; bilgisayar penceresindeki ayrıntılı kutu büyüktür."""
+    import numpy as np
+
+    from aeroclass_vision.render import annotate
+
+    frame = np.full((540, 960, 3), 200, dtype=np.uint8)
+    args = (frame, [], 12, None, 4.0, "ok", [], 960, 540)
+    full = annotate(*args, text_scale=1.0)
+    mini = annotate(*args, text_scale=1.0, minimal=True)
+    changed_full = (np.abs(full.astype(int) - 200).sum(axis=2) > 0).mean()
+    changed_mini = (np.abs(mini.astype(int) - 200).sum(axis=2) > 0).mean()
+    assert changed_mini < 0.03
+    assert changed_mini < changed_full / 3
+    # Etiket sağ altta: sol üst çeyrek hiç değişmez
+    assert (mini[:270, :480] == 200).all()

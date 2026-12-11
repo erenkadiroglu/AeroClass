@@ -121,10 +121,12 @@ Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kıs
 
 ### Sensör kapsamı
 
-Işık (BH1750), ses (INMP441), sıcaklık ve nem (DHT11), hava kalitesi (MQ-135), pencere (MC-38), dış ortam ısısı ve
-menfez sıcaklığı (2 × DS18B20). Kapı sensörü ve fan yoktur; havalandırma önerileri pencereye ve dış ortam ısısına
-göre verilir (ör. dışarısı soğuksa havalandırma bitince "pencereyi kapatın"). Sözleşme eski alanları (`door`, `fan`)
-reddetmez, yok sayar; bu yüzden eski firmware'le de çalışılabilir.
+Üç düğüm (sözleşme v2): **Sol** — ışık (BH1750), ısı (DS18B20, sınıf içi termometre), iki pencere (MC-38 ×2), ses
+(INMP441), hava kalitesi (MQ-135); **Orta** — sıcaklık ve nem (DHT11), menfez (DS18B20, tavan kliması kanalı);
+**Sağ** — ışık, sıcaklık ve nem, ses, hava kalitesi. Uygulama ve panel düğümleri birleştirir (ortalama ya da en kötü
+değer; bkz. [MQTT_SOZLESMESI.md](MQTT_SOZLESMESI.md)). Menfez − ısı farkından klimanın durumu çıkarılır; öneriler
+pencerelere ve klimaya göre verilir. Kapı sensörü yok, fan şimdilik yok. Eski alanlar (`door`, `fan`, `outTemp`) ve
+tek düğümlü v1 paketleri reddedilmez.
 
 ### Görsel dil
 

@@ -2,6 +2,8 @@ import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { hostOf } from '@/domain/camera';
 import type { Channel, FlowMessage } from '@/domain/types';
+import type { NodeSummary } from '@/domain/nodes';
+import { useNodes } from '@/hooks/useNodes';
 import { useNow } from '@/hooks/useNow';
 import { useLive, type ChannelStats } from '@/store/live';
 import { ago, bytes, clock, duration, num } from '@/utils/format';
@@ -14,24 +16,27 @@ type Pt = [number, number];
 
 const VB_W = 720;
 const VB_H = 250;
+/** Solda üç ESP32 düğümü ortak bir hatla broker'a bağlanır; sağda kamera → kişi sayımı zinciri. */
+const NODE_ROWS = [10, 70, 130];
+const NODE_BOX = { x: 10, w: 200, h: 50 };
+const BUS_X = 235;
 const NODE = {
-  sensors: { x: 10, y: 10, w: 200, h: 54 },
-  esp32: { x: 10, y: 120, w: 200, h: 54 },
   camera: { x: 510, y: 10, w: 200, h: 54 },
   vision: { x: 510, y: 120, w: 200, h: 54 },
   broker: { x: 260, y: 65, w: 200, h: 54 },
   app: { x: 260, y: 186, w: 200, h: 54 },
 };
 
-const CHAINS: Record<'telemetry' | 'occupancy' | 'command', Pt[]> = {
-  telemetry: [
-    [110, 64],
-    [110, 120],
-    [210, 147],
-    [260, 92],
-    [360, 119],
-    [360, 186],
-  ],
+const nodeChain = (y: number): Pt[] => [
+  [NODE_BOX.x + NODE_BOX.w, y + NODE_BOX.h / 2],
+  [BUS_X, y + NODE_BOX.h / 2],
+  [BUS_X, 92],
+  [260, 92],
+  [360, 119],
+  [360, 186],
+];
+
+const CHAINS: Record<'occupancy' | 'command', Pt[]> = {
   occupancy: [
     [610, 64],
     [610, 120],
@@ -75,11 +80,15 @@ function FlowDiagram() {
   const now = useNow(1000);
   const stats = useLive((s) => s.stats);
   const nodes = useLive((s) => s.nodes);
+  const sensorNodes = useNodes();
   const connection = useLive((s) => s.connection);
   const occupancy = useLive((s) => s.occupancy);
   const source = useSettings((s) => s.source);
   const url = useSettings((s) => s.mqtt.url);
-  const espOn = !!nodes.esp32?.online;
+  // Yalnız eski tek düğümlü (v1) cihaz varsa ortadaki satıra yerleşir.
+  const rows = sensorNodes.length === 1 ? [NODE_ROWS[1]!] : NODE_ROWS;
+  const placed = sensorNodes.slice(0, 3).map((n, i) => ({ n, y: rows[i]! }));
+  const onlineCount = sensorNodes.filter((n) => n.state === 'online').length;
   const visOn = !!nodes.vision?.online;
   // Kamera durumu servisten gelir; eski servis sürümleri bu alanı göndermez (o zaman nötr gösterilir).
   const cam = visOn ? nodes.vision?.camera : undefined;
@@ -88,8 +97,14 @@ function FlowDiagram() {
   const occ = stats.occupancy;
   const cmd = stats.command;
 
-  const box = (key: keyof typeof NODE, title: string, sub: string, online?: boolean) => {
-    const n = NODE[key];
+  const nodeSub = (n: NodeSummary) => {
+    if (n.state === 'waiting') return 'Bekleniyor';
+    if (n.state === 'offline') return `Bağlantı yok${n.receivedAt ? ` · ${ago(n.receivedAt, now)}` : ''}`;
+    const rssi = n.telemetry?.rssi;
+    return `${ago(n.receivedAt, now)}${rssi !== undefined ? ` · ${num(rssi)} dBm` : ''}`;
+  };
+
+  const box = (key: string, n: { x: number; y: number; w: number; h: number }, title: string, sub: string, online?: boolean) => {
     const stroke = online === undefined ? 'var(--line)' : online ? 'var(--good)' : 'var(--critical)';
     return (
       <g key={key}>
@@ -115,21 +130,29 @@ function FlowDiagram() {
         viewBox={`0 0 ${VB_W} ${VB_H}`}
         width="100%"
         role="img"
-        aria-label={`Veri akışı. ESP32 ${espOn ? 'çevrimiçi' : 'çevrimdışı'}, görüntü işleme ${visOn ? 'çevrimiçi' : 'çevrimdışı'}${camOn === false ? ', kamera görüntüsü yok' : ''}, broker ${connection === 'online' ? 'bağlı' : 'bağlı değil'}.`}
+        aria-label={`Veri akışı. ${sensorNodes.length} sensör düğümünden ${onlineCount} tanesi çevrimiçi, görüntü işleme ${visOn ? 'çevrimiçi' : 'çevrimdışı'}${camOn === false ? ', kamera görüntüsü yok' : ''}, broker ${connection === 'online' ? 'bağlı' : 'bağlı değil'}.`}
         style={{ display: 'block' }}
       >
-        {edge(CHAINS.telemetry.slice(0, 2))}
-        {edge(CHAINS.telemetry.slice(2, 4))}
-        {edge(CHAINS.telemetry.slice(4, 6))}
+        {placed.map(({ y }) => edge(nodeChain(y).slice(0, 2)))}
+        {placed.length
+          ? edge([
+              [BUS_X, placed[0]!.y + NODE_BOX.h / 2],
+              [BUS_X, Math.max(92, placed.at(-1)!.y + NODE_BOX.h / 2)],
+            ])
+          : null}
+        {edge(nodeChain(0).slice(2, 4))}
+        {edge(nodeChain(0).slice(4, 6))}
         {edge(CHAINS.occupancy.slice(0, 2))}
         {edge(CHAINS.occupancy.slice(2, 4))}
         {edge(CHAINS.command.slice(0, 2), true, 'var(--accent)')}
         {edge(CHAINS.command.slice(2, 4), true, 'var(--accent)')}
-        {box('sensors', 'Sensörler', 'Hava, ses, ışık, ısı, pencere')}
-        {box('camera', 'Tapo C200 kamera', cam === 'no_signal' ? 'Görüntü gelmiyor' : cam === 'connecting' ? 'Bağlanılıyor…' : 'RTSP görüntü akışı', camOn)}
-        {box('esp32', 'ESP32', espOn ? `${num(rate(tele, now), 1)} mesaj/sn, ${ago(tele.lastTs, now)}` : 'Veri yok', espOn)}
+        {placed.map(({ n, y }) =>
+          box(n.id, { ...NODE_BOX, y }, n.def ? `ESP32 · ${n.label}` : n.label, nodeSub(n), n.state === 'waiting' ? undefined : n.state === 'online'),
+        )}
+        {box('camera', NODE.camera, 'Tapo C200 kamera', cam === 'no_signal' ? 'Görüntü gelmiyor' : cam === 'connecting' ? 'Bağlanılıyor…' : 'RTSP, yerel ağ', camOn)}
         {box(
           'vision',
+          NODE.vision,
           'Kişi sayımı (YOLO)',
           !visOn
             ? 'Veri yok'
@@ -140,9 +163,11 @@ function FlowDiagram() {
                 : `${occupancy?.fps ? `${num(occupancy.fps, 1)} kare/sn, ` : ''}${ago(occ.lastTs, now)}`,
           visOn,
         )}
-        {box('broker', 'MQTT broker', source === 'simulation' ? 'Simülasyon (tarayıcı içi)' : hostOf(url), connection === 'online')}
-        {box('app', 'AeroClass web paneli', `${num(tele.count + occ.count + stats.status.count)} mesaj alındı, ${num(cmd.count)} komut`)}
-        <Packet chain={CHAINS.telemetry} trigger={tele.count} color="var(--chalk)" />
+        {box('broker', NODE.broker, 'MQTT broker', source === 'simulation' ? 'Simülasyon (tarayıcı içi)' : hostOf(url), connection === 'online')}
+        {box('app', NODE.app, 'AeroClass web paneli', `${num(tele.count + occ.count + stats.status.count)} mesaj alındı, ${num(cmd.count)} komut`)}
+        {placed.map(({ n, y }) => (
+          <Packet key={n.id} chain={nodeChain(y)} trigger={n.receivedAt ?? 0} color="var(--chalk)" />
+        ))}
         <Packet chain={CHAINS.occupancy} trigger={occ.count} color="var(--chalk)" />
         <Packet chain={CHAINS.command} trigger={cmd.count} color="var(--accent)" />
       </svg>

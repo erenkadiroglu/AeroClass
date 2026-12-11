@@ -2,19 +2,38 @@
  * Donanım hazır olmadan uygulamayı ve sunumu çalıştırabilmek için sınıf ortamı simülatörü.
  *
  * Basit ama fiziksel olarak tutarlı bir model kullanır:
- *  - CO₂: kişi başına üretim + hava değişim oranına (pencere) bağlı seyrelme
- *  - Sıcaklık/nem: kalorifer hedefi, kişi sayısı ve açık pencereden ısı kaybı
+ *  - CO₂: kişi başına üretim + hava değişim oranına (iki pencere) bağlı seyrelme
+ *  - Sıcaklık/nem: termostatla çalışan tavan kliması, kişi sayısı ve açık pencereden ısı kaybı
+ *  - Menfez: klima ısıtırken sıcak, soğuturken soğuk hava; kapalıyken tavan havası
  *  - Gürültü: ders / teneffüs / boş evrelerine göre rastgele yürüyüş
  *  - Aydınlık: günün saatine bağlı gün ışığı + aydınlatma
  *
- * Çıktılar MQTT sözleşmesindeki ham JSON biçimindedir; böylece simülasyon verisi de canlı veriyle
- * aynı ayrıştırma hattından geçer. Bu dosya React Native'e bağımlı değildir, Node.js'te de çalışır
+ * Çıktılar MQTT sözleşmesindeki ham JSON biçimindedir: üç sensör düğümünün (Sol, Orta, Sağ) her biri yalnızca
+ * kendi sensörlerini gönderir; böylece simülasyon verisi de canlı veriyle aynı ayrıştırma ve birleştirme
+ * hattından geçer. Bu dosya React Native'e bağımlı değildir, Node.js'te de çalışır
  * (bkz. scripts/simulator.ts).
  */
 
 export type Phase = 'lesson' | 'break' | 'empty';
 
-export type Scenario = 'auto' | 'lesson' | 'break' | 'stuffy' | 'noisy' | 'ventilate' | 'empty' | 'camera-lost' | 'dark';
+export type Scenario =
+  | 'auto'
+  | 'lesson'
+  | 'break'
+  | 'stuffy'
+  | 'noisy'
+  | 'ventilate'
+  | 'hvac-window'
+  | 'empty'
+  | 'camera-lost'
+  | 'node-lost'
+  | 'dark';
+
+export type HvacState = 'heating' | 'cooling' | 'off';
+
+/** Simülasyondaki sensör düğümleri (montaj rehberindeki yerleşim) */
+export const SIM_NODES = ['sol', 'orta', 'sag'] as const;
+export type SimNode = (typeof SIM_NODES)[number];
 
 export const SCENARIOS: { key: Scenario; label: string; description: string }[] = [
   { key: 'auto', label: 'Doğal akış', description: 'Ders, teneffüs ve boş sınıf evreleri sırayla döner.' },
@@ -22,9 +41,11 @@ export const SCENARIOS: { key: Scenario; label: string; description: string }[] 
   { key: 'break', label: 'Teneffüs', description: 'Sınıf yarı boş ve gürültülü.' },
   { key: 'stuffy', label: 'Havasız sınıf', description: 'Kapalı pencere ve kapasite üstü kişi; CO₂ kritik.' },
   { key: 'noisy', label: 'Gürültülü sınıf', description: 'Ses seviyesi kritik eşiğin üstünde.' },
-  { key: 'ventilate', label: 'Havalandırma', description: 'Pencereler açık; CO₂ hızla düşer, sınıf serinler.' },
-  { key: 'empty', label: 'Boş sınıf', description: 'Kimse yok, ışıklar açık unutulmuş.' },
+  { key: 'ventilate', label: 'Havalandırma', description: 'İki pencere de açık; CO₂ hızla düşer, sınıf serinler.' },
+  { key: 'hvac-window', label: 'Klima açıkken pencere açık', description: 'Klima ısıtıyor ama Pencere 2 açık; enerji boşa gidiyor.' },
+  { key: 'empty', label: 'Boş sınıf', description: 'Kimse yok, ışıklar ve klima açık unutulmuş.' },
   { key: 'camera-lost', label: 'Kamera koptu', description: 'Kameradan görüntü gelmiyor; kişi sayısı "bilinmiyor" olarak gösterilir.' },
+  { key: 'node-lost', label: 'Sağ düğüm koptu', description: 'Sağ ESP32 çevrimdışı; ölçümler Sol ve Orta düğümle sürer.' },
   { key: 'dark', label: 'Karanlık sınıf', description: 'Işıklar kapalı, perdeler çekili; kamera gece görüşünde, sayım güvenilirliği düşük.' },
 ];
 
@@ -45,11 +66,14 @@ export interface SimState {
   noisePeak: number;
   lux: number;
   lightsOn: boolean;
-  /** Dış ortam sıcaklığı (DS18B20 #1) */
-  outTemp: number;
-  /** Menfez sıcaklığı (DS18B20 #2) */
+  /** Dış hava (yayımlanmaz; açık pencereden ısı kaybını hesaplamak için) */
+  outdoor: number;
+  /** Tavan kliması: termostatla ısıtır; "hvac-window" senaryosunda zorla açık */
+  hvac: HvacState;
+  /** Menfez sıcaklığı (DS18B20, klima kanalı) */
   ductTemp: number;
-  window: boolean;
+  /** Pencere 1 ve Pencere 2 (MC-38 ×2, Sol düğüm) */
+  windows: [boolean, boolean];
   uptime: number;
 }
 
@@ -109,9 +133,10 @@ export class SimulationEngine {
       noisePeak: 55,
       lux: 420,
       lightsOn: true,
-      outTemp: 9.5,
-      ductTemp: 20.6,
-      window: false,
+      outdoor: 7.5,
+      hvac: 'heating',
+      ductTemp: 33,
+      windows: [false, false],
       uptime: 0,
     };
   }
@@ -123,12 +148,12 @@ export class SimulationEngine {
       case 'auto':
         break;
       case 'lesson':
-        st.window = false;
+        st.windows = [false, false];
         break;
       case 'break':
         break;
       case 'stuffy':
-        st.window = false;
+        st.windows = [false, false];
         st.people = Math.max(st.people, 30);
         st.co2 = Math.max(st.co2, 1350);
         break;
@@ -136,7 +161,14 @@ export class SimulationEngine {
         st.noise = Math.max(st.noise, 68);
         break;
       case 'ventilate':
-        st.window = true;
+        st.windows = [true, true];
+        break;
+      case 'hvac-window':
+        st.windows = [false, true];
+        st.hvac = 'heating';
+        break;
+      case 'node-lost':
+        // Fiziksel ortam değişmez; yalnızca Sağ düğümün mesajları kesilir (veri kaynağı yönetir).
         break;
       case 'dark':
         st.lightsOn = false;
@@ -147,8 +179,9 @@ export class SimulationEngine {
         break;
       case 'empty':
         st.people = Math.min(st.people, 3);
-        st.window = false;
+        st.windows = [false, false];
         st.lightsOn = true;
+        st.hvac = 'heating';
         break;
     }
   }
@@ -191,35 +224,42 @@ export class SimulationEngine {
     if (Math.abs(st.targetPeople - target) > 4) st.targetPeople = target;
     if (st.people !== st.targetPeople && r() < 0.6) st.people += Math.sign(st.targetPeople - st.people);
 
-    // — Pencere (doğal akışta öğretmen havalandırır)
+    // — Pencereler (doğal akışta öğretmen havalandırır: önce bir, hava çok ağırsa iki pencere)
     if (st.scenario === 'auto') {
-      if (!st.window && st.co2 > 1150 && phase !== 'lesson') st.window = true;
-      if (st.window && (st.co2 < 700 || (phase === 'lesson' && st.co2 < 900))) st.window = false;
+      const [w1, w2] = st.windows;
+      if (!w1 && st.co2 > 1150 && phase !== 'lesson') st.windows = [true, st.co2 > 1400];
+      if (w1 && !w2 && st.co2 > 1400) st.windows = [true, true];
+      if ((w1 || w2) && (st.co2 < 700 || (phase === 'lesson' && st.co2 < 900))) st.windows = [false, false];
     }
+    const openCount = st.windows.filter(Boolean).length;
 
     // — CO₂
-    const ach = 0.6 + (st.window ? 6.5 : 0); // saatlik hava değişimi (sızıntı + açık pencere)
+    const ach = 0.6 + openCount * 3.5; // saatlik hava değişimi (sızıntı + açık pencereler)
     const gen = ((st.people * CO2_PER_PERSON_LPS) / ROOM_VOLUME_L) * 1e6; // ppm/sn
     const decay = ((st.co2 - CO2_OUTDOOR) * ach) / 3600;
     st.co2 = clamp(st.co2 + (gen - decay) * dt + (r() - 0.5) * 6, CO2_OUTDOOR - 10, 5000);
 
-    // — Sıcaklık ve nem
-    st.outTemp = approach(st.outTemp, 8 + 4 * Math.sin(((st.envClock / 3600 - 9) / 24) * 2 * Math.PI), 0.01, dtReal) + (r() - 0.5) * 0.04;
-    // Kalorifer odayı ısıtır; açık pencere sıcaklığı dış havaya doğru çeker.
-    const heating = 22 + st.people * 0.05;
-    const tempTarget = st.window ? heating * 0.8 + st.outTemp * 0.2 : heating;
-    st.temp = approach(st.temp, tempTarget, st.window ? 0.0012 : 0.0008, dt) + (r() - 0.5) * 0.04;
-    // Menfez duvardadır: pencere kapalıyken oda sıcaklığının biraz altında, pencere açıkken hava akımıyla
-    // dış havaya doğru soğur.
-    const ductTarget = st.window ? st.temp * 0.6 + st.outTemp * 0.4 : st.temp - 1.5;
-    st.ductTemp = approach(st.ductTemp, ductTarget, st.window ? 0.004 : 0.0015, dt) + (r() - 0.5) * 0.04;
-    const humTarget = 36 + st.people * 0.45 - (st.window ? 6 : 0);
+    // — Klima (termostat): 21,5 °C altında ısıtmaya başlar, 23,2 °C üstünde durur. Boş sınıf ve "klima açıkken
+    // pencere açık" senaryolarında unutulmuş gibi çalışmaya devam eder.
+    st.outdoor = approach(st.outdoor, 6 + 4 * Math.sin(((st.envClock / 3600 - 9) / 24) * 2 * Math.PI), 0.01, dtReal);
+    if (st.scenario === 'hvac-window' || st.scenario === 'empty') st.hvac = 'heating';
+    else if (st.hvac === 'heating' && st.temp > 23.2) st.hvac = 'off';
+    else if (st.hvac !== 'heating' && st.temp < 21.5) st.hvac = 'heating';
+
+    // — Sıcaklık ve nem: klima odayı ısıtır, kişiler ısı katar, açık pencereler dış havaya doğru çeker.
+    const inner = st.hvac === 'heating' ? 26 : st.hvac === 'cooling' ? 18 : 17.5 + st.people * 0.06;
+    const tempTarget = openCount ? inner * (1 - 0.15 * openCount) + st.outdoor * 0.15 * openCount : inner;
+    st.temp = approach(st.temp, tempTarget, openCount ? 0.0012 : 0.0008, dt) + (r() - 0.5) * 0.04;
+    // Menfez (tavan klimasının kanalı): ısıtırken sıcak, soğuturken soğuk hava; kapalıyken tavandaki ılık hava.
+    const ductTarget = st.hvac === 'heating' ? 38 : st.hvac === 'cooling' ? 14 : st.temp + 0.8;
+    st.ductTemp = approach(st.ductTemp, ductTarget, 0.004, dt) + (r() - 0.5) * 0.06;
+    const humTarget = 36 + st.people * 0.45 - openCount * 3 - (st.hvac === 'heating' ? 3 : 0);
     st.hum = clamp(approach(st.hum, humTarget, 0.0008, dt) + (r() - 0.5) * 0.3, 15, 90);
 
     // — Gürültü
     let base = phase === 'lesson' ? 47 : phase === 'break' ? 68 : 35;
     if (st.scenario === 'noisy') base = 74;
-    if (st.window && phase !== 'empty') base += 2; // dışarıdan gelen ses
+    if (openCount && phase !== 'empty') base += 2; // dışarıdan gelen ses
     if (phase === 'lesson' && r() < 0.05) base += 10 * r(); // soru-cevap, gülüşme
     st.noise = clamp(approach(st.noise, base, 1.2, dtReal) + (r() - 0.5) * 3, 28, 100);
     st.noisePeak = clamp(st.noise + 4 + r() * 10, st.noise, 110);
@@ -238,37 +278,74 @@ export class SimulationEngine {
    * her adımın ham mesajlarını, `endTs` anında biten zaman damgalarıyla döndürür.
    */
   history(count: number, stepReal: number, endTs = Date.now()) {
-    const telemetry: ReturnType<SimulationEngine['telemetryPayload']>[] = [];
+    const nodes: Record<SimNode, { ts: number }[]> = { sol: [], orta: [], sag: [] };
     const occupancy: ReturnType<SimulationEngine['occupancyPayload']>[] = [];
     for (let i = count - 1; i >= 0; i--) {
       this.step(stepReal);
       const ts = endTs - i * stepReal * 1000;
-      telemetry.push({ ...this.telemetryPayload(ts), ts });
+      const p = this.nodePayloads(ts);
+      SIM_NODES.forEach((n) => nodes[n].push({ ...p[n], ts }));
       occupancy.push({ ...this.occupancyPayload(ts), ts });
     }
-    return { telemetry, occupancy };
+    return { nodes, occupancy };
   }
 
-  /** ESP32'nin `telemetry` başlığına gönderdiği ham mesaj. */
-  telemetryPayload(now = Date.now()) {
+  /**
+   * Üç sensör düğümünün `telemetry/<düğüm>` başlığına gönderdiği ham mesajlar. Her düğüm montaj rehberindeki
+   * sensörlerini gönderir; aynı büyüklüğü ölçen iki düğüm arasında gerçekçi küçük farklar vardır (pencere
+   * tarafı daha aydınlık, MQ-135'ler birbirinden biraz farklı okur…).
+   */
+  nodePayloads(now = Date.now()) {
     const s = this.state;
+    const r = this.rand;
     const r1 = (v: number) => Math.round(v * 10) / 10;
+    const jitter = (amp: number) => (r() - 0.5) * 2 * amp;
+    const ts = Math.round(now / 1000);
+    const uptime = Math.round(s.uptime);
+    const warmup = s.uptime < 20; // simülasyonda MQ-135 ısınması kısa tutulur
     return {
-      v: 1,
-      device: this.device,
-      ts: Math.round(now / 1000),
-      temp: r1(s.temp),
-      hum: Math.round(s.hum),
-      co2: Math.round(s.co2),
-      noise: r1(s.noise),
-      noisePeak: r1(s.noisePeak),
-      lux: Math.round(s.lux),
-      outTemp: r1(s.outTemp),
-      ductTemp: r1(s.ductTemp),
-      window: s.window,
-      rssi: -55 - Math.round(this.rand() * 10),
-      uptime: Math.round(s.uptime),
-    };
+      sol: {
+        v: 2,
+        node: 'sol',
+        device: `${this.device}-sol`,
+        ts,
+        lux: Math.round(Math.max(0, s.lux * 1.08 + jitter(4))),
+        roomTemp: r1(s.temp + 0.2 + jitter(0.05)),
+        windows: [...s.windows],
+        noise: r1(s.noise + jitter(1.2)),
+        noisePeak: r1(s.noisePeak + jitter(1)),
+        co2: Math.round(s.co2 + 18 + jitter(6)),
+        warmup,
+        rssi: -54 - Math.round(r() * 6),
+        uptime,
+      },
+      orta: {
+        v: 2,
+        node: 'orta',
+        device: `${this.device}-orta`,
+        ts,
+        temp: r1(s.temp + jitter(0.1)),
+        hum: Math.round(s.hum + jitter(0.6)),
+        ductTemp: r1(s.ductTemp),
+        rssi: -58 - Math.round(r() * 6),
+        uptime,
+      },
+      sag: {
+        v: 2,
+        node: 'sag',
+        device: `${this.device}-sag`,
+        ts,
+        lux: Math.round(Math.max(0, s.lux * 0.92 + jitter(4))),
+        temp: r1(s.temp + 0.3 + jitter(0.1)),
+        hum: Math.round(s.hum - 1 + jitter(0.6)),
+        noise: r1(s.noise - 1.5 + jitter(1.2)),
+        noisePeak: r1(s.noisePeak - 1 + jitter(1)),
+        co2: Math.round(s.co2 - 12 + jitter(6)),
+        warmup,
+        rssi: -63 - Math.round(r() * 6),
+        uptime,
+      },
+    } satisfies Record<SimNode, unknown>;
   }
 
   /** Görüntü işleme servisinin `occupancy` başlığına gönderdiği ham mesaj. */
