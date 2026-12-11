@@ -6,7 +6,8 @@
 - [ ] Telefon ekranı projeksiyona yansıtılıyor (Android: Ekran yansıtma / scrcpy ile bilgisayara)
 - [ ] Broker, ESP32 ve kişi sayım servisi çalışıyor; uygulama **Canlı** modda, Akış ekranında iki düğüm yeşil
 - [ ] Yedek: canlı sistem çalışmazsa **Ayarlar → Simülasyon**'a geçmek 2 saniye sürer
-- [ ] Pencere ve kapı sensörleri elle açılıp kapatılabilecek konumda
+- [ ] Pencere sensörü (MC-38) elle açılıp kapatılabilecek konumda
+- [ ] Web paneli öğretmen bilgisayarında açık (aynı broker'a bağlı); istenirse **Sınıf ekranı** projeksiyonda
 
 ## Akış
 
@@ -30,18 +31,19 @@ Vurgulanacaklar:
 
 1. **Panel**: Sınıf krokisi. Oturan kişiler kamera sayımından geliyor. Ortam skoru ve öneriler.
 2. **Pencereyi açın** (MC-38'deki mıknatısı ayırın): krokide pencere açılır, öneri değişir.
-3. **Kapıyı açın**: aynı şekilde.
-4. Kameranın önünden **bir kişi çıksın**: kişi sayısı ve dolu sıra sayısı azalır.
+3. Krokiyi **sola kaydırın**: sınıfın canlı görüntüsü, kişiler kutu içinde (görüntü yalnızca yerel ağda).
+4. Kameranın önünden **bir kişi çıksın**: kişi sayısı ve dolu sıra sayısı anında azalır; web panelinde de.
 5. **Ellerinizi çırpın / konuşun**: gürültü yükselir, ölçüm satırında durum değişir.
 6. **MQ-135'e nefes verin** ya da çakmak gazı (yakmadan): CO₂ yükselir → "Sınıf havasız, hemen
-   havalandırın" önerisi ve telefon bildirimi. Fan otomatik hızlanır (krokide fan hızlanarak döner).
-7. **Havalandırma → Elle → %100**: fan fiziksel olarak tam devre çıkar; devir göstergesi artar.
+   havalandırın" önerisi ve telefon bildirimi. Pencere açıksa öneri "açık tutun" olur.
+7. **Kişi sayımı → anahtarı kapatın** (gizlilik): sayı "Sayım duraklatıldı" olur, web panelinde de aynı anda;
+   uyarı üretilmez. Tekrar açın.
 
 ### 4. Akış sekmesi (1 dk)
 
 "Arka planda ne oluyor?" sorusunun cevabı:
 
-- Veri akış şemasında her mesaj bir nokta olarak sensörden uygulamaya akar; fan komutu ters yönde gider.
+- Veri akış şemasında her mesaj bir nokta olarak sensörden uygulamaya akar; sayımı duraklatma komutu ters yönde gider.
 - Mesaj günlüğünde gerçek MQTT mesajlarına dokunup içeriğini gösterin.
 - Saniyedeki mesaj sayısı, toplam veri, bağlantı süresi.
 

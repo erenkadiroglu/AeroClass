@@ -22,7 +22,7 @@ uygulama, firmware ve kişi sayım servisi bu sözleşmeye göre birbirinden ba�
 - [x] Simülasyon motoru ve demo senaryoları (havasız sınıf, gürültü, teneffüs, boş sınıf…)
 - [x] MQTT veri kaynağı (WebSocket, otomatik yeniden bağlanma, LWT)
 - [x] Değerlendirme motoru: ortam skoru, öneriler, eşikler
-- [x] **Panel:** canlı sınıf krokisi, skor, öneriler, ölçümler, fan kontrolü
+- [x] **Panel:** canlı sınıf krokisi, skor, öneriler, ölçümler (fan kontrolü 1.3.0'da kapsamdan çıkarıldı)
 - [x] **Grafikler:** 5 dk / 30 dk / 24 sa, eşik çizgileri, dokunarak değer okuma
 - [x] **Akış:** canlı veri akış şeması, mesaj günlüğü, filtreler, şema doğrulama
 - [x] **Uyarılar:** anlık geri bildirimler, geçmiş, telefon bildirimleri

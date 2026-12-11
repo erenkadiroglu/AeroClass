@@ -2,6 +2,43 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.3.0] — 2026-12-11
+
+### Eklendi
+
+- **Web paneli** (`web/`, geliştiren Emine KOCA): öğretmen bilgisayarı ve projeksiyon için masaüstü arayüz. Panel,
+  kişi sayımı, grafikler, ölçüm detayı, veri akışı, uyarılar, ayarlar ve projeksiyon için sınıf ekranı. Mobil
+  uygulamanın 1.2.0 özellikleriyle uyumlu: kroki ↔ canlı kamera sekmesi, sayımı duraklatma/sürdürme (telefonla
+  eşzamanlı), uçtan uca kamera teşhisi, "canlı / 12 sn önce" göstergesi, EMQX Cloud ön ayarı ve broker adresi
+  denetimi. Canlı görüntü yalnızca yerel ağdan alınır; sekme arka plandayken kapanır, https'te karışık içerik
+  algılanıp yeni sekmede açma önerilir.
+- **Ortak veri hattı** (`mobile/src/services/pipeline.ts`): ayrıştırma, değerlendirme, uyarı ve cihaz zaman aşımı
+  kuralları mobil ve web için tek yerde; web paneli bunları kopyalamadan `../mobile/src` içinden derler.
+- Pencereye göre yeni öneriler: CO₂ kritikken pencere açıksa "açık tutun", havalandırma bitip sınıf soğuyunca
+  "pencereyi kapatın", boş sınıfta pencere açık kalmışsa hatırlatma.
+- Ana sayfada **Işık** durum kutucuğu; CI'da web derleme işi.
+
+### Değişti
+
+- **Depo yapısı Mobil / Web olarak ikiye ayrıldı:** mobil uygulama `app/` yerine `mobile/` klasöründe; web paneli
+  `web/` klasöründe. Komutlar `cd mobile` ile çalıştırılır.
+- **Sensör kapsamı:** ışık, ses, sıcaklık, nem, hava kalitesi ve pencere. **Kapı sensörü ve fan yok.** Veri
+  sözleşmesinden `door`, `fan`, `outTemp`, `ductTemp` alanları ve `cmd/fan` başlığı çıkarıldı; eski firmware bu
+  alanları gönderse de paket reddedilmez, alanlar yok sayılır. `window` isteğe bağlı oldu (gelmezse "—").
+- Fan denetimi, kapı/fan kutucukları ve krokideki fan/kapı durumu kaldırıldı; simülasyon yalnızca pencereyle
+  havalandırır.
+- **Varsayılan tema aydınlık** (mobil ve web). Daha önce "Sistem" seçili kalmış kurulumlar aydınlığa geçer; koyu
+  tema Ayarlar › Görünüm'den seçilebilir. Aydınlık palet yenilendi (daha açık zemin, kart gölgeleri, küçük yazılarda
+  WCAG AA kontrastı).
+- Simülatör betiği (`npm run simulate`) `cmd/vision` ile sayımı duraklatmayı destekler.
+
+### Düzeltildi
+
+- Web paneli (1.0.0 tabanlı) kişi sayımı duraklatıldığında ya da kamera koptuğunda eski sayıyı donmuş halde
+  gösteriyor ve yanlışlıkla "Kişi sayımı çalışmıyor" uyarısı veriyordu; artık mobil ile aynı `useOccupancy` kuralını
+  kullanır.
+- Web panelinde bilgisayar saati farklıyken kişi sayısının "bayat" görünmesi.
+
 ## [1.2.0] — 2026-12-11
 
 ### Eklendi

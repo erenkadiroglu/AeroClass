@@ -53,6 +53,7 @@ yalnızca adresi ve erişim anahtarı yazılır (bu yüzden görüntü kotayı d
 | `vision` | Kişi sayım servisi (`vision/.env`) |
 | `esp32` | ESP32 (`firmware/esp32-sensor-node/include/config.h`) |
 | `app` | Telefondaki uygulama (Ayarlar → MQTT broker) |
+| `web` (isteğe bağlı) | Web paneli (Ayarlar → MQTT broker). Açılmazsa panel `app` kullanıcısıyla da bağlanabilir. |
 
 Ayrı kullanıcılar sayesinde biri sızarsa yalnızca o şifre değiştirilir.
 
@@ -62,8 +63,9 @@ Daha sıkı kurulum için *Access Control → Authorization* bölümünde:
 | Kullanıcı | Yayınlayabilir | Abone olabilir |
 | --- | --- | --- |
 | `vision` | `aeroclass/+/occupancy`, `aeroclass/+/status/vision`, `aeroclass/+/diag/#` | `aeroclass/+/cmd/vision`, `aeroclass/+/diag/#` |
-| `esp32` | `aeroclass/+/telemetry`, `aeroclass/+/status/esp32` | `aeroclass/+/cmd/fan` |
+| `esp32` | `aeroclass/+/telemetry`, `aeroclass/+/status/esp32` | — |
 | `app` | `aeroclass/+/cmd/#` | `aeroclass/#` |
+| `web` (web paneli için ayrı kullanıcı açılırsa) | `aeroclass/+/cmd/vision` | `aeroclass/#` |
 
 ## 3. Kişi sayım servisi
 

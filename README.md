@@ -1,9 +1,13 @@
 # AeroClass
 
-**Akıllı sınıf ve ofis ortam izleme sistemi.** ESP32 tabanlı sensör düğümü hava kalitesini, sıcaklığı, nemi,
-gürültüyü, aydınlığı ve pencere/kapı durumunu ölçer; kamera görüntüsünden kişi sayımı yapılır. Android uygulaması
-tüm verileri gerçek zamanlı gösterir ve ortamın ne zaman havalandırılması, ne zaman sessizleşmesi gerektiğini
+**Akıllı sınıf ortam izleme sistemi.** ESP32 tabanlı sensör düğümü ışığı, sesi, sıcaklığı, nemi, hava kalitesini
+ve pencerenin açık/kapalı durumunu ölçer; kamera görüntüsünden anonim kişi sayımı yapılır. Android uygulaması ve web
+paneli tüm verileri gerçek zamanlı gösterir ve ortamın ne zaman havalandırılması, ne zaman sessizleşmesi gerektiğini
 kullanıcıya söyler.
+
+Proje iki istemciden oluşur: **[Mobil](mobile)** (Android uygulaması) ve **[Web](web)** (öğretmen bilgisayarı ve
+projeksiyon için panel). İkisi aynı veri sözleşmesini, aynı değerlendirme kurallarını ve aynı veri hattını
+(`mobile/src`) paylaşır; bir sınıfı ikisinden de aynı anda izlemek mümkündür.
 
 [![CI](https://github.com/erenkadiroglu/AeroClass/actions/workflows/ci.yml/badge.svg)](https://github.com/erenkadiroglu/AeroClass/actions/workflows/ci.yml)
 [![Android APK](https://github.com/erenkadiroglu/AeroClass/actions/workflows/android.yml/badge.svg)](https://github.com/erenkadiroglu/AeroClass/actions/workflows/android.yml)
@@ -26,8 +30,8 @@ kullanıcıya söyler.
 
 ## Özellikler
 
-- **Canlı sınıf krokisi** — oturan kişiler, pencere ve kapının açık/kapalı durumu, fanın dönüş hızı ve sensör
-  düğümü tek bakışta.
+- **Canlı sınıf krokisi** — oturan kişiler, pencerenin açık/kapalı durumu, hava kalitesine göre renklenen zemin,
+  kamera ve sensör düğümü tek bakışta. Yana kaydırınca (webde "Kamera" sekmesi) canlı görüntüye geçilir.
 - **Ortam skoru ve öneriler** — "Sınıf havasız, hemen havalandırın", "Sınıf şu anda çok gürültülü",
   "Sınıf boş, ışıklar açık olabilir" gibi duruma özel geri bildirimler. Kurallar ASHRAE, WHO ve EN 12464-1
   önerilerine dayanır; eşikler uygulamadan değiştirilebilir.
@@ -36,27 +40,31 @@ kullanıcıya söyler.
 - **Veri akışı ekranı** — sensörden uygulamaya giden her MQTT mesajı şemada canlı olarak akar; ham mesajlar,
   mesaj hızı ve şemaya uymayan paketler görülebilir.
 - **Grafikler** — 5 dakika, 30 dakika ve 24 saatlik görünüm, eşik çizgileri, dokunarak değer okuma.
-- **Havalandırma kontrolü** — fan otomatik (CO₂'ye göre) veya elle kontrol edilir; komut MQTT ile ESP32'ye gider.
-- **Kişi sayımı** — Tapo C200 kameranın görüntüsü bilgisayarda YOLO ile işlenir. Kamera koparsa uygulama kişi sayısını
-  "bilinmiyor" gösterir, eski sayıyı göstermez. Görüntü kaydedilmez, yalnızca
-  sayı iletilir.
+- **Pencereye göre öneriler** — havasız sınıfta pencere açıksa "açık tutun", havalandırma bitip sınıf soğumaya
+  başlayınca "pencereyi kapatın", boş sınıfta pencere açık kalmışsa hatırlatma.
+- **Kişi sayımı** — Tapo C200 kameranın görüntüsü bilgisayarda YOLO ile işlenir; sayı anında güncellenir. Kamera
+  koparsa kişi sayısı "bilinmiyor" gösterilir, eski sayı gösterilmez. Sayım uygulamadan ya da web panelinden
+  duraklatılabilir (sınav, görüşme).
+- **Gizlilik** — görüntü buluta hiç gitmez ve kaydedilmez; internete yalnızca anonim sayı çıkar. Canlı görüntü
+  yalnızca okulun yerel ağında, erişim anahtarıyla ve kullanıcı açtığında gösterilir.
 - **Simülasyon modu** — donanım olmadan tüm uygulama çalışır; sunum için hazır senaryolar (havasız sınıf,
   teneffüs, boş sınıf…) içerir.
-- Koyu ve açık tema, ekran okuyucu etiketleri, hareket azaltma desteği.
+- Aydınlık (varsayılan) ve koyu tema, ekran okuyucu etiketleri, hareket azaltma desteği.
 
 ## Mimari
 
 ```mermaid
 flowchart LR
-  S[Sensörler<br/>DHT11 · DS18B20 · INMP441<br/>BH1750 · MQ-135 · MC-38] --> E[ESP32]
-  E -->|PWM| F[Fan]
-  C[Tapo C200] -->|RTSP| V[Kişi sayımı<br/>YOLO11n]
-  E -- MQTT --> B[(Broker)]
-  V -- MQTT --> B
-  B -- MQTT / WebSocket --> A[AeroClass<br/>Android]
-  B -- MQTT / WebSocket --> W[AeroClass<br/>Web paneli]
-  A -- fan komutu --> B
-  W -- fan komutu --> B
+  S[Sensörler<br/>BH1750 ışık · INMP441 ses<br/>DHT11 sıcaklık/nem · MQ-135 hava<br/>MC-38 pencere] --> E[ESP32]
+  C[Tapo C200] -->|RTSP, yerel ağ| V[Kişi sayımı<br/>YOLO11]
+  E -- MQTT --> B[(Broker<br/>EMQX Cloud)]
+  V -- yalnızca sayı --> B
+  B -- MQTT / WebSocket --> A[Mobil<br/>Android]
+  B -- MQTT / WebSocket --> W[Web<br/>paneli]
+  A -- sayımı duraklat --> B
+  W -- sayımı duraklat --> B
+  V -. canlı görüntü, yalnızca yerel ağ .-> A
+  V -. canlı görüntü, yalnızca yerel ağ .-> W
 ```
 
 Bileşenler yalnızca [MQTT veri sözleşmesi](docs/MQTT_SOZLESMESI.md) üzerinden haberleşir. Ayrıntılar:
@@ -67,8 +75,8 @@ Bileşenler yalnızca [MQTT veri sözleşmesi](docs/MQTT_SOZLESMESI.md) üzerind
 | Klasör | İçerik |
 | --- | --- |
 | [`mobile/`](mobile) | Mobil uygulama — React Native, Expo, TypeScript |
-| [`web/`](web) | Web paneli (öğretmen bilgisayarı, projeksiyon) — React, Vite; `app/src` katmanlarını paylaşır |
-| [`firmware/esp32-sensor-node/`](firmware/esp32-sensor-node) | ESP32 firmware — PlatformIO, Arduino |
+| [`web/`](web) | Web paneli (öğretmen bilgisayarı, projeksiyon) — React, Vite; `mobile/src` katmanlarını paylaşır |
+| [`firmware/esp32-sensor-node/`](firmware/esp32-sensor-node) | ESP32 firmware — PlatformIO, Arduino (ilk tasarım; bkz. not) |
 | [`vision/`](vision) | Kişi sayım servisi — Python, YOLO, OpenCV |
 | [`infra/mosquitto/`](infra/mosquitto) | Yerel MQTT broker (Docker) |
 | [`docs/`](docs) | Plan, mimari, donanım, kurulum, sunum ve test dokümanları |
@@ -113,6 +121,10 @@ Uygulamada **Ayarlar → MQTT broker** adresini `ws://<bilgisayar-IP>:9001` yap�
 
 Adım adım rehber: [docs/KURULUM.md](docs/KURULUM.md) · Bağlantı şeması: [docs/DONANIM.md](docs/DONANIM.md)
 
+> **Not:** Güncel sensör düğümünde kapı sensörü, fan ve DS18B20 yoktur. Repodaki `firmware/` ve DONANIM.md ilk
+> tasarıma göredir ve bu parçaları hâlâ içerir. Uygulama ve web paneli bu alanları yok saydığı için eski firmware ile
+> de sorunsuz çalışır; firmware'in sadeleştirilmesi ayrı bir iş olarak bekliyor.
+
 ## APK üretimi
 
 `mobile/` klasöründe bir değişiklik `main`'e gönderildiğinde GitHub Actions APK'yı derler. APK, ilgili çalışmanın
@@ -138,8 +150,8 @@ Alternatif: Expo hesabıyla `npx eas-cli build -p android --profile preview`.
 
 ## Teknolojiler
 
-React Native 0.88 · Expo SDK 58 · TypeScript · Expo Router · zustand · zod · mqtt.js · react-native-svg ·
-ESP32 (Arduino, PlatformIO) · Python · Ultralytics YOLO11 · OpenCV · Eclipse Mosquitto · GitHub Actions
+React Native 0.88 · Expo SDK 58 · React 19 · Vite · TypeScript · Expo Router · zustand · zod · mqtt.js · react-native-svg ·
+ESP32 (Arduino, PlatformIO) · Python · Ultralytics YOLO11 · OpenCV · EMQX Cloud · Eclipse Mosquitto · GitHub Actions
 
 ## Lisans
 
