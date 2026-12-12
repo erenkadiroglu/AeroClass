@@ -36,6 +36,13 @@ export type HvacState = 'heating' | 'cooling' | 'off';
 export const SIM_NODES = ['sol', 'orta', 'sag'] as const;
 export type SimNode = (typeof SIM_NODES)[number];
 
+/** Düğümlerin montaj rehberine göre sensörleri (yazılımın `saglik` mesajındaki adlarla) */
+export const SIM_NODE_SENSORS: Record<SimNode, string[]> = {
+  sol: ['mq135', 'ds18b20', 'bh1750', 'inmp441'],
+  orta: ['dht11', 'ds18b20'],
+  sag: ['mq135', 'dht11', 'bh1750', 'inmp441'],
+};
+
 export const SCENARIOS: { key: Scenario; label: string; description: string }[] = [
   { key: 'auto', label: 'Doğal akış', description: 'Ders, teneffüs ve boş sınıf evreleri sırayla döner.' },
   { key: 'lesson', label: 'Ders', description: 'Kalabalık ve sessiz sınıf; CO₂ yavaşça artar.' },
@@ -300,6 +307,16 @@ export class SimulationEngine {
    * gerçekçi küçük farklar vardır (pencere tarafı daha aydınlık, MQ-135'ler birbirinden biraz farklı okur…).
    * Düğümlerin kendi hesapladıkları (hissedilen sıcaklık, ses etkinliği, havalandırma önerisi) da üretilir.
    */
+  /** Yazılımın retained `saglik` mesajı: her sensörün durumu ("ok" ya da arıza kodu). */
+  nodeHealth(n: SimNode, now = Date.now()) {
+    const fault = n === 'sol' && this.state.scenario === 'sensor-fault';
+    return {
+      ts: Math.round(now / 1000),
+      dugum: `${n}-01`,
+      sensorler: Object.fromEntries(SIM_NODE_SENSORS[n].map((k) => [k, fault && k === 'bh1750' ? 'bulunamadi' : 'ok'])),
+    };
+  }
+
   nodePayloads(now = Date.now()) {
     const s = this.state;
     const r = this.rand;

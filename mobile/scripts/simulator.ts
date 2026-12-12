@@ -13,7 +13,8 @@
  * Uygulamadan "sayımı duraklat" komutu (cmd/vision) gelirse gerçek servis gibi sayı göndermeyi keser.
  *
  * Seçenekler: --url (zorunlu), --root (sensör kökü), --prefix, --room (kişi sayımı),
- *             --scenario (auto|lesson|break|stuffy|noisy|ventilate|hvac-window|empty|node-lost),
+ *             --scenario (auto|lesson|break|stuffy|noisy|ventilate|hvac-window|empty|camera-lost|node-lost|
+ *                         sensor-fault|dark),
  *             --speed (zaman ölçeği, varsayılan 20), --interval (telemetri aralığı, sn; varsayılan 10),
  *             --username, --password
  */
@@ -69,6 +70,7 @@ SIM_NODES.forEach((n, i) => {
   nodeClients[n].on('connect', () => {
     const online = { durum: 'cevrimici', rol: n, fw: '0.6.0-sim', ip: `127.0.0.${i + 2}`, baglanti: 'bulut' };
     nodeClients[n].publish(fw.of(n, 'durum'), nodeUp(n) ? JSON.stringify(online) : nodeOffline, { retain: true, qos: 1 });
+    if (nodeUp(n)) nodeClients[n].publish(fw.of(n, 'saglik'), JSON.stringify(engine.nodeHealth(n)), { retain: true, qos: 1 });
   });
   nodeClients[n].on('error', (e) => console.error(`\n${n} MQTT hatası: ${e.message}`));
 });

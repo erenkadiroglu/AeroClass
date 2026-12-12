@@ -13,12 +13,6 @@ const OCCUPANCY_MS = 3000;
  * servisi) göndereceği MQTT mesajlarının aynısını aynı konulara üretir; uygulamanın geri kalanı farkı görmez.
  */
 
-/** Düğümlerin montaj rehberine göre sensörleri (yazılımın `saglik` mesajındaki adlarla) */
-const NODE_SENSORS: Record<SimNode, string[]> = {
-  sol: ['mq135', 'ds18b20', 'bh1750', 'inmp441'],
-  orta: ['dht11', 'ds18b20'],
-  sag: ['mq135', 'dht11', 'bh1750', 'inmp441'],
-};
 export class SimulationDataSource implements DataSource {
   readonly kind = 'simulation' as const;
   private engine = new SimulationEngine({ timeScale: 20 });
@@ -107,10 +101,8 @@ export class SimulationDataSource implements DataSource {
       : { durum: 'cevrimdisi' };
   }
 
-  /** Yazılımın retained `saglik` mesajı: her sensörün durumu ("ok" ya da arıza kodu). */
   private nodeHealth(n: SimNode) {
-    const fault = n === 'sol' && this.engine.state.scenario === 'sensor-fault';
-    return { dugum: `${n}-01`, sensorler: Object.fromEntries(NODE_SENSORS[n].map((k) => [k, fault && k === 'bh1750' ? 'bulunamadi' : 'ok'])) };
+    return this.engine.nodeHealth(n);
   }
 
   private emitNodes(now: number) {
