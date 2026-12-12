@@ -44,6 +44,12 @@ ayrıca düğümlere sınıf durumunu gönderir.
 - Sözleşme v2 sensör başlıkları (`aeroclass/sinif-101/telemetry/<düğüm>`, `status/<düğüm>`) ve v1 tek düğüm
   (`telemetry`, `status/esp32`). Depodaki `firmware/esp32-sensor-node` artık kullanılmıyor.
 
+### Düzeltildi
+
+- Kişi sayımı mesajlarındaki sürüm alanı her yerde `v: 1`: uygulama duraklatma komutunu `v: 2` ile gönderiyor,
+  servis ve belgeler `1` diyordu. Alan okunmadığı için davranış değişmedi; Ayarlar › Hakkında artık "Kişi sayımı v1"
+  gösterir.
+
 ## [1.4.0] — 2026-12-11
 
 ### Eklendi

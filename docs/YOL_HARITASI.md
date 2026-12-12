@@ -14,7 +14,7 @@ veri göstermeyecekti.
 | --- | --- | --- |
 | 1 | Yazılıma dokunulmaz, **uygulama yazılımın şemasını okur** (`domain/firmware.ts`) | Yazılım test edilmiş ve sahada; tek tarafta değişiklik daha az risk |
 | 2 | Sensör başlıkları `aeroforge/aeroclass/d101/<düğüm>/…`; kök Ayarlar'dan değişebilir | Yazılımdaki `MQTT_KOK/SINIF_ID` ile aynı |
-| 3 | Kişi sayımı başlıkları (`aeroclass/sinif-101/…`, `v` = 2) değişmez | Kamera servisi sahada çalışıyor |
+| 3 | Kişi sayımı başlıkları (`aeroclass/sinif-101/…`, `v` = 1) değişmez | Kamera servisi sahada çalışıyor |
 | 4 | v2 sensör başlıkları ve v1 tek düğüm kaldırılır | Hiçbir cihaz göndermiyor; iki şemayı birden taşımak hata kaynağı |
 | 5 | Uygulamada yalnızca **EMQX Cloud**; HiveMQ ve diğer herkese açık deneme sunucuları ile yerel Mosquitto hazır ayarı kaldırılır | Düğümler yalnızca EMQX'e bağlanır; açık sunucularda veriyi herkes okur |
 | 6 | Yazılımın sağlık tablosu, arıza listesi, kalibrasyon uyarısı, hissedilen sıcaklık, ses etkinliği ve havalandırma önerisi ekranlarda gösterilir | Yazılım bunları zaten hesaplıyor; sahada arıza bulmayı hızlandırır |

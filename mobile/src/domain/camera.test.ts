@@ -82,7 +82,7 @@ describe('sayımı duraklatma', () => {
   });
 
   it('komut sözleşmeye uygun kodlanır', () => {
-    assert.deepEqual(JSON.parse(encodeVisionCommand({ paused: true })), { v: 2, paused: true });
+    assert.deepEqual(JSON.parse(encodeVisionCommand({ paused: true })), { v: 1, paused: true });
     assert.equal(topics('aeroclass', 'sinif-101').visionCommand, 'aeroclass/sinif-101/cmd/vision');
   });
 

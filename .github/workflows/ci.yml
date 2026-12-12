@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Birbirinin üstüne kurulu dal PR'ları (taban main olmayan) da denetlensin.
   pull_request:
-    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}

@@ -6,7 +6,7 @@ bağlıdır. Sözleşmenin iki parçası vardır:
 | Parça | Kim yazdı | Konu kökü (varsayılan) | Sürüm |
 | --- | --- | --- | --- |
 | **Sensör düğümleri** (Sol, Orta, Sağ) | Düğüm yazılımı (`aeroclass_sol/orta/sag.ino`) | `aeroforge/aeroclass/d101/` | **FW 0.6** |
-| **Kişi sayımı** (kamera + YOLO) | Bu depo, `vision/` | `aeroclass/sinif-101/` | `v` = 2 |
+| **Kişi sayımı** (kamera + YOLO) | Bu depo, `vision/` | `aeroclass/sinif-101/` | `v` = 1 |
 
 **v3'te değişen (1.5.0):** Düğümlerin gerçek yazılımı kendi şemasıyla (Türkçe alan adları, iç içe nesneler, `null` =
 ölçüm yok) yayın yapıyor. Yazılıma dokunmak yerine uygulama bu şemayı okur (`mobile/src/domain/firmware.ts`). Eski
@@ -239,7 +239,7 @@ bilgisayarın saati telefonunkinden ya da tarayıcınınkinden farklı olsa da s
 ## `cmd/vision`
 
 ```json
-{ "v": 2, "paused": true }
+{ "v": 1, "paused": true }
 ```
 
 Kişi sayımını duraklatır (`true`) ya da sürdürür (`false`). Mobil uygulamadaki **Kişi sayımı** ekranından ya da web

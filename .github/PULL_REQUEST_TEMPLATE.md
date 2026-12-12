@@ -5,13 +5,15 @@
 ## Etkilenen bölüm
 
 - [ ] Mobil uygulama (`mobile/`)
-- [ ] ESP32 firmware (`firmware/`)
+- [ ] Web paneli (`web/`)
+- [ ] Düğüm yazılımı uyumu (`mobile/src/domain/firmware.ts`; yazılımın kendisi depoda değil)
 - [ ] Kişi sayım servisi (`vision/`)
 - [ ] MQTT veri sözleşmesi (`docs/MQTT_SOZLESMESI.md`)
 - [ ] Dokümantasyon
 
 ## Kontrol listesi
 
-- [ ] `npm run typecheck` ve `npm test` geçiyor
-- [ ] Veri sözleşmesi değiştiyse uygulama, firmware ve servis birlikte güncellendi
+- [ ] `mobile/` içinde `npm run typecheck` ve `npm test`, `web/` içinde `npm run build` geçiyor
+- [ ] Veri sözleşmesi değiştiyse mobil, web, kişi sayım servisi ve belgeler birlikte güncellendi
+- [ ] Kişi sayım servisi değiştiyse `vision/` içinde `ruff check .` ve `python -m pytest -q` geçiyor
 - [ ] Ekran değişikliklerinde koyu ve açık tema kontrol edildi

@@ -20,7 +20,7 @@ describe('Kişi sayımı sözleşmesi', () => {
   });
 
   it('sayım komutunu sözleşmeye göre kodlar', () => {
-    assert.deepEqual(JSON.parse(encodeVisionCommand({ paused: true })), { v: 2, paused: true });
+    assert.deepEqual(JSON.parse(encodeVisionCommand({ paused: true })), { v: 1, paused: true });
   });
 
   it('konuları önek ve sınıfa göre üretir', () => {

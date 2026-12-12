@@ -1,4 +1,10 @@
-# AeroClass — ESP32 sensör düğümü
+# AeroClass — ESP32 sensör düğümü (eski, kullanılmıyor)
+
+> **Bu klasör arşivdir.** Projenin ilk, tek düğümlü tasarımıdır ve eski MQTT sözleşmesiyle (`…/telemetry`,
+> `status/esp32`) yayın yapar. Uygulama ve web paneli 1.5.0'dan beri bu mesajları **okumaz**. Sınıftaki üç düğüm
+> (Sol, Orta, Sağ) arkadaşımızın yazılımını (FW 0.6, Arduino IDE) kullanır; kurulum için
+> [docs/DONANIM.md](../../docs/DONANIM.md), mesajlar için [docs/MQTT_SOZLESMESI.md](../../docs/MQTT_SOZLESMESI.md).
+> Klasör yalnızca başvuru için duruyor; CI hâlâ derlendiğini denetler.
 
 DHT11, 2× DS18B20, INMP441, BH1750, MQ-135 ve 2× MC-38 sensörlerini okur, 4 pinli PWM fanı sürer ve
 ölçümleri her 2 saniyede bir MQTT ile yayımlar.

@@ -8,7 +8,8 @@ import type { CameraState, NodeStatus, Occupancy, VisionCommand } from './types'
  * Sensör düğümlerinin (3 × ESP32) mesajları arkadaşımızın yazılımının şemasındadır ve `firmware.ts`'te
  * ayrıştırılır; bu dosya yalnızca kişi sayımını, servis durumunu ve servise giden komutu kapsar.
  */
-export const CONTRACT_VERSION = 2;
+/** Kişi sayımı mesajlarının biçim sürümü (`occupancy` ve `cmd/vision` içindeki `v`). Servis de 1 gönderir. */
+export const CONTRACT_VERSION = 1;
 
 /** Kişi sayımı konuları: `<önek>/<sınıf>/…` (varsayılan `aeroclass/sinif-101`) */
 export const topics = (prefix: string, roomId: string) => {
