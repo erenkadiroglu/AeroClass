@@ -92,6 +92,7 @@ class FakeLink:
     def __init__(self, paused):
         self.paused = paused
         self.published = []
+        self.doluluk = []
         self.camera = None
 
     def set_camera_state(self, state):
@@ -99,6 +100,9 @@ class FakeLink:
 
     def publish_occupancy(self, payload):
         self.published.append(payload)
+
+    def publish_doluluk(self, payload):
+        self.doluluk.append(payload)
 
 
 def _run_loop(link, seconds=1.2):
@@ -119,6 +123,8 @@ def test_paused_service_does_not_process_or_publish():
     assert link.published == []
     assert link.camera == CAMERA_OK  # kamera durumu bildirilmeye devam eder
     assert snaps and all(s.paused for s in snaps)
+    # Düğümlere "bilinmiyor" gider: duraklatılmış sayım "boş sınıf" sanılmasın.
+    assert [d["durum"] for d in link.doluluk] == ["bilinmiyor"]
 
 
 def test_resume_starts_counting_again():
@@ -126,3 +132,5 @@ def test_resume_starts_counting_again():
     det, _ = _run_loop(link)
     assert det.calls > 5
     assert link.published and link.published[-1]["count"] == 1
+    assert link.doluluk[-1]["durum"] == "ders"
+    assert link.doluluk[-1]["kisi_sayisi"] == 1

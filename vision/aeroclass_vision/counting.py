@@ -230,6 +230,115 @@ def status_payload(
     return payload
 
 
+# --------------------------------------------------------------------------- Düğüm yazılımı için doluluk
+
+DOLULUK_BOS = "bos"
+DOLULUK_DERS = "ders"
+DOLULUK_BILINMIYOR = "bilinmiyor"
+# Sınıf ancak bu kadar saniye kesintisiz 0 kişi görülürse "boş" sayılır: oturan birini birkaç kare
+# kaçırmak ya da kapıdan çıkıp giren biri ışıkları kapatma önerisini tetiklemesin.
+DOLULUK_BOS_AFTER_S = 30.0
+# Değişmese de en geç bu kadar saniyede bir yayımlanır (düğümler değeri 5 dk taze sayar).
+DOLULUK_HEARTBEAT_S = 60.0
+# Kişi sayısı değişince güncelleme, broker'ı yormamak için en sık bu aralıkla gönderilir.
+DOLULUK_MIN_GAP_S = 10.0
+# Mesajın bu servisten geldiğini gösterir. Düğümler bu alanı okumaz; servis başka bir yayıncıyı (ör. düğüm
+# yazılımıyla gelen sınıf PC'si programı) bununla ayırt eder.
+DOLULUK_KAYNAK = "kamera-servisi"
+# Başka bir yayıncının mesajı bu kadar saniyeden yeniyse o program çalışıyor sayılır.
+DOLULUK_FOREIGN_FRESH_S = 180.0
+
+
+def doluluk_payload(ts: float, durum: str, count: int | None) -> dict:
+    """`<sensör kökü>/sinif/doluluk` mesajı (düğüm yazılımının MQTT_SEMA biçimi).
+
+    Düğümler yalnızca `durum` alanını okur; `kisi_sayisi` ve `oylar` bilgi amaçlıdır.
+    """
+    payload: dict = {"ts": int(ts), "durum": durum}
+    if durum != DOLULUK_BILINMIYOR and count is not None:
+        payload["oylar"] = {"kamera": "bos" if durum == DOLULUK_BOS else "dolu"}
+        payload["kisi_sayisi"] = int(count)
+    payload["kaynak"] = DOLULUK_KAYNAK
+    return payload
+
+
+def is_foreign_doluluk(raw: bytes | str, now_ts: float, fresh_s: float = DOLULUK_FOREIGN_FRESH_S) -> bool:
+    """`sinif/doluluk` başlığına bu servis dışında, şu an çalışan bir program mı yazıyor?
+
+    Bu servisin kendi mesajı, bozuk mesaj ve eski (ör. kapanmış bir programdan kalan retained) mesaj sayılmaz.
+    """
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(data, dict) or data.get("kaynak") == DOLULUK_KAYNAK:
+        return False
+    ts = data.get("ts")
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+        return False
+    return abs(now_ts - ts) <= fresh_s
+
+
+class DolulukTracker:
+    """Kişi sayısından sınıf durumunu (boş / ders / bilinmiyor) çıkarır ve ne zaman yayımlanacağına karar verir.
+
+    `update` her döngüde çağrılır; yayımlanması gereken bir mesaj varsa onu, yoksa None döndürür.
+    `count=None`: kamera görüntü vermiyor ya da sayım duraklatıldı (durum "bilinmiyor").
+    """
+
+    def __init__(
+        self,
+        bos_after_s: float = DOLULUK_BOS_AFTER_S,
+        heartbeat_s: float = DOLULUK_HEARTBEAT_S,
+        min_gap_s: float = DOLULUK_MIN_GAP_S,
+    ):
+        self.bos_after_s = bos_after_s
+        self.heartbeat_s = heartbeat_s
+        self.min_gap_s = min_gap_s
+        self._zero_since: float | None = None
+        self._durum: str | None = None
+        self._last_publish: float | None = None
+        self._published: tuple[str, int | None] | None = None
+
+    @property
+    def durum(self) -> str | None:
+        return self._durum
+
+    def update(self, now: float, count: int | None, wall_ts: float) -> dict | None:
+        if count is None:
+            self._zero_since = None
+            durum: str | None = DOLULUK_BILINMIYOR
+        elif count > 0:
+            self._zero_since = None
+            durum = DOLULUK_DERS
+        else:
+            if self._zero_since is None:
+                self._zero_since = now
+            if now - self._zero_since >= self.bos_after_s:
+                durum = DOLULUK_BOS
+            elif self._durum in (DOLULUK_DERS, DOLULUK_BOS):
+                durum = self._durum  # Henüz kararsız: önceki durum sürer (kişi sayısı 0 olarak gider).
+            else:
+                durum = None  # Açılışta / kameradan sonra ilk 30 sn: karar verilene kadar yayın yok.
+        if durum is None:
+            return None
+        self._durum = durum
+
+        current = (durum, count if durum != DOLULUK_BILINMIYOR else None)
+        last = self._last_publish
+        due = (
+            self._published is None
+            or current[0] != self._published[0]
+            or now - last >= self.heartbeat_s
+            or (current[1] != self._published[1] and now - last >= self.min_gap_s)
+        )
+        if not due:
+            return None
+        self._last_publish = now
+        self._published = current
+        return doluluk_payload(wall_ts, durum, current[1])
+
+
 def parse_vision_command(raw: bytes | str) -> bool | None:
     """Uygulamadan gelen `cmd/vision` komutu: `{"v":1,"paused":true}`.
 

@@ -82,7 +82,7 @@ Daha sıkı kurulum için *Access Control → Authorization* bölümünde:
 | `aeroclass-sol` | `aeroforge/aeroclass/d101/sol-01/#` | Aşağıdaki düğüm aboneliği (kendi `komut`u: `sol-01/komut`) |
 | `aeroclass-orta` | `aeroforge/aeroclass/d101/orta-01/#` | Aşağıdaki düğüm aboneliği (`orta-01/komut`) |
 | `aeroclass-sag` | `aeroforge/aeroclass/d101/sag-01/#` | Aşağıdaki düğüm aboneliği (`sag-01/komut`) |
-| `vision` | `aeroclass/+/occupancy`, `aeroclass/+/status/vision`, `aeroclass/+/diag/#` | `aeroclass/+/cmd/vision`, `aeroclass/+/diag/#` |
+| `vision` | `aeroclass/+/occupancy`, `aeroclass/+/status/vision`, `aeroclass/+/diag/#`, `aeroforge/aeroclass/d101/sinif/doluluk` | `aeroclass/+/cmd/vision`, `aeroclass/+/diag/#`, `aeroforge/aeroclass/d101/sinif/doluluk` |
 | `aeroclass-uygulama` | `aeroclass/+/cmd/#` | `aeroforge/aeroclass/d101/#`, `aeroclass/#` |
 
 Düğüm aboneliği (FW 0.6, üç düğüm aynı): kendi `…/<düğüm>/komut` başlığı, `aeroforge/aeroclass/d101/sol-01/telemetri`,

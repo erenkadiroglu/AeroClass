@@ -35,8 +35,10 @@ Yapılacaklar (donanımla):
 - [ ] Uygulamanın ve kişi sayım servisinin broker adresi düğüm yazılımındaki EMQX dağıtımıyla aynı yapılır; o
       dağıtımda uygulama kullanıcısı (`aeroclass-uygulama`) yoksa açılır.
 - [ ] Uygulamada üç düğüm "Çevrimiçi", **Akış** ekranında `…/telemetri` mesajları "geçerli" görünür.
-- [ ] Yazılım kişi sayısını `…/sinif/doluluk` başlığından bekliyor (Orta düğümün havalandırma önerisi için); kişi
-      sayım servisinin bu başlığa da yayın yapması ayrı bir iş olarak değerlendirilecek.
+- [x] Düğümler sınıfın boş olup olmadığını `…/sinif/doluluk` başlığından okuyor ("lambalar kapatılabilir" önerisi).
+      Kişi sayım servisi bu başlığa da yazıyor (boş / ders / bilinmiyor); sınıf PC'si programı (`aeroclass_pc.py`)
+      çalışıyorsa kendiliğinden geri çekiliyor. Bkz. MQTT_SOZLESMESI.md › `sinif/doluluk`.
+- [ ] Sahada: sınıf boşken ve ışıklar açıkken 30 sn sonra düğümlerden birinin "lambalar kapatılabilir" dediği görülür.
 
 ## 1. Alınan kararlar (1.4.0)
 

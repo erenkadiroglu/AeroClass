@@ -4,7 +4,8 @@ Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar
 
 ## [1.5.0] — 2026-12-12
 
-Sensör düğümlerinin gerçek yazılımına (FW 0.6) uyum. Kişi sayımı ve kamera tarafı değişmedi.
+Sensör düğümlerinin gerçek yazılımına (FW 0.6) uyum. Kişi sayımının uygulamaya giden mesajları değişmedi; servis
+ayrıca düğümlere sınıf durumunu gönderir.
 
 ### Değişti
 
@@ -23,6 +24,11 @@ Sensör düğümlerinin gerçek yazılımına (FW 0.6) uyum. Kişi sayımı ve k
 
 ### Eklendi
 
+- **Kişi sayım servisi 1.3.0 → düğümlere sınıf durumu:** Servis `aeroforge/aeroclass/d101/sinif/doluluk` başlığına
+  (retained) `ders` / `bos` / `bilinmiyor` yazar; düğümler boş ve aydınlık sınıfta "lambalar kapatılabilir" der.
+  `bos` için 30 sn kesintisiz 0 kişi gerekir; kamera görüntü vermezse ya da sayım duraklatılırsa `bilinmiyor`.
+  Düğüm paketindeki sınıf PC'si programı aynı başlığa yazıyorsa servis geri çekilir. Yeni ayar `SENSOR_ROOT`
+  (`0` = kapalı). EMQX'te `vision` kullanıcısına bu başlık için yayın ve abonelik izni gerekir.
 - **Sensör arızası:** Yazılımın sağlık tablosu (`saglik`) ve arıza listesi düğüm listesinde ("Arıza: BH1750 ışık
   (bulunamadı)") ve "Sol düğümde sensör arızası" önerisinde gösterilir.
 - **MQ-135 kalibrasyonu:** Yazılım kalibrasyon isterse "Hava kalitesi sensörü kalibre edilmeli" önerisi (Seri

@@ -46,6 +46,9 @@ aeroclass/sinif-101/occupancy       {"v":1,"ts":…,"count":17,"confidence":0.82
                                     (sayı değişince hemen; değişmezse 5 sn'de bir)
 aeroclass/sinif-101/status/vision   {"online":true,"fw":"yolo11s-960","camera":"ok","paused":false,"roi":true,
                                      "preview":{"url":"http://192.168.1.20:8090","token":"…"}}   (retained; LWT: {"online":false})
+aeroforge/aeroclass/d101/sinif/doluluk
+                                    {"ts":…,"durum":"ders","oylar":{"kamera":"dolu"},"kisi_sayisi":17,"kaynak":"kamera-servisi"}
+                                    (retained; sensör düğümleri için; durum değişince + dakikada bir)
 ```
 
 Dinlenen komut:
@@ -62,6 +65,10 @@ aeroclass/sinif-101/cmd/vision      {"v":1,"paused":true}      (retained; uygula
   "SAYIM DURAKLATILDI" yazısı gösterir. Tercih broker'da saklanır, servis yeniden başlasa da korunur.
 - `roi`: sayım alanı çizilmiş mi (`ROI` ayarı).
 - `preview`: uygulamadaki canlı görüntünün yerel adresi ve erişim anahtarı (aşağıda).
+- `sinif/doluluk`: sensör düğümleri (FW 0.6) sınıfın boş olup olmadığını buradan okur ve boş, aydınlık sınıfta
+  "lambalar kapatılabilir" der. `ders` = kamerada biri var; `bos` = 30 sn kesintisiz 0 kişi; `bilinmiyor` = görüntü
+  yok ya da sayım duraklatıldı. Düğüm paketindeki sınıf PC'si programı (`aeroclass_pc.py`) aynı başlığa yazıyorsa
+  servis geri çekilir ve günlüğe bir uyarı yazar. Ayrıntı: [MQTT sözleşmesi](../docs/MQTT_SOZLESMESI.md).
 
 ## Uygulamada canlı görüntü
 
@@ -117,6 +124,7 @@ Tüm ayarlar `.env.example` içinde açıklanmıştır. En önemlileri:
 | `PUBLISH_INTERVAL` | `5` | Sayı değişince hemen gönderilir; değişmezse bu aralıkla tekrarlanır |
 | `PREVIEW_PORT` | `8090` | Uygulamadaki canlı görüntü; `0` = kapalı |
 | `ROI` | boş | `tools.roi_picker` ile çizin |
+| `SENSOR_ROOT` | `aeroforge/aeroclass/d101` | Düğümlere sınıf durumu (`<kök>/sinif/doluluk`); `0` = kapalı |
 
 ## Geliştirme
 

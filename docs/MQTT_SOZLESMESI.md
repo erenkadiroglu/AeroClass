@@ -37,6 +37,7 @@ Konu adında Türkçe karakter yoktur (`sag-01`). Uygulama `sag`, `SAĞ`, `aeroc
 | `aeroclass/sinif-101/occupancy` | Kişi sayım servisi | Hayır | Sayı değişince; değilse 5 sn'de bir | Kişi sayısı |
 | `aeroclass/sinif-101/status/vision` | Kişi sayım servisi (LWT) | **Evet** | Bağlanınca / kopunca | Kamera ve servis durumu |
 | `aeroclass/sinif-101/cmd/vision` | Mobil uygulama / web paneli | **Evet** | Kullanıcı değiştirdikçe | Sayımı duraklat / sürdür |
+| `<kök>/sinif/doluluk` | Kişi sayım servisi **ya da** sınıf PC'si (`aeroclass_pc.py`) | **Evet** | Durum değişince + dakikada bir | Kullanılmaz (düğümler okur) |
 
 Uygulama `<kök>/#` ile kişi sayımının iki başlığına abone olur. Kökün altındaki diğer başlıklar (sınıf
 bilgisayarının yayımladığı `sinif/…`, `kamera-01/…`, `pc-01/durum` ve `…/komut`) yok sayılır.
@@ -148,6 +149,40 @@ Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul
 
 Servis bu mesajı yalnızca kameradan **taze** görüntü gelirken gönderir. Kamera koptuğunda veya akış 5 sn'den uzun
 donduğunda yayın durur ve `status/vision` içindeki `camera` alanı `no_signal` olur.
+
+## `sinif/doluluk` (düğümler için)
+
+Düğüm yazılımı (FW 0.6) sınıfın boş olup olmadığını bu başlıktan okur: `durum` `"bos"` ve ortam ışığı 500 lx'in
+üstündeyse düğüm "lambalar kapatılabilir" önerisini verir. Düğümler yalnızca `durum` alanına bakar ve değeri
+**5 dakika** taze sayar. Biçim düğüm yazılımının `MQTT_SEMA.md` belgesindekiyle aynıdır:
+
+```json
+{ "ts": 1797013000, "durum": "ders", "oylar": { "kamera": "dolu" }, "kisi_sayisi": 23, "kaynak": "kamera-servisi" }
+```
+
+| Alan | Açıklama |
+| --- | --- |
+| `durum` | `bos` · `ders` · `teneffus` · `bilinmiyor`. Kişi sayım servisi `teneffus` göndermez. |
+| `oylar.kamera` | `dolu` / `bos`. Sınıf PC'si programı ayrıca `ses` ve `co2` oyu ekler. |
+| `kisi_sayisi` | Son kişi sayısı. `bilinmiyor` iken gönderilmez. |
+| `kaynak` | `kamera-servisi`: mesaj bu depodaki kişi sayım servisinden. Düğümler okumaz. |
+
+Kişi sayım servisinin kararı:
+
+- Kamerada en az bir kişi → `ders` (hemen).
+- **30 sn** kesintisiz 0 kişi → `bos`. Arada biri görünürse süre baştan başlar; oturan birini birkaç kare kaçırmak
+  ışık önerisini tetiklemez. Servis yeni açıldığında ilk karar bu 30 sn dolunca verilir.
+- Kamera görüntü vermiyor ya da sayım uygulamadan duraklatıldı → `bilinmiyor` (hemen).
+- Servis düzgün kapanırken son kararın yerine `bilinmiyor` yazar; broker'da eski bir `bos` kalmaz. Servis çökerse
+  (elektrik kesintisi) son karar retained kalır; düğüm yeniden bağlanırsa onu 5 dk taze sayabilir.
+- Durum değişince hemen, kişi sayısı değişince en sık 10 sn'de bir, değişmezse dakikada bir yayımlanır.
+
+**İki yayıncı:** Arkadaşın düğüm paketindeki sınıf PC'si programı (`aeroclass_pc.py`, E12 doluluk füzyonu) da bu
+başlığa yazar. Kişi sayım servisi başlığı dinler; son 3 dakikada `kaynak` alanı kendisinin olmayan bir mesaj görürse
+o başlığa yazmayı bırakır ve günlüğe bir uyarı yazar. İki program aynı anda kararı birbirinin üstüne yazmaz.
+Yayını tamamen kapatmak için `vision/.env` içinde `SENSOR_ROOT=0`.
+
+Uygulama ve web paneli bu başlığı okumaz; kişi sayısını `occupancy`'den alır.
 
 ## `status/vision`
 

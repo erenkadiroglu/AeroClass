@@ -1,5 +1,9 @@
 """MQTT bağlantısı: sözleşmeye göre `occupancy` ve retained `status/vision` yayımlar.
 
+Düğüm yazılımı (FW 0.6) kişi sayısını kendi başlığından okur: retained `<sensör kökü>/sinif/doluluk`
+de buradan yayımlanır (boş sınıfta "ışıklar kapatılabilir" önerisi için). Aynı başlığa başka bir program
+(arkadaşın sınıf PC'si yazılımı, `aeroclass_pc.py`) yazıyorsa servis geri çekilir; iki karar birbirini ezmez.
+
 Uygulamadan gelen `cmd/vision` komutunu dinler (sayımı duraklat / sürdür). Komut retained gönderilir;
 servis yeniden başlasa da son tercih broker'dan geri gelir.
 """
@@ -10,11 +14,20 @@ import json
 import logging
 import os
 import threading
+import time
 
 import paho.mqtt.client as mqtt
 
 from .config import Config
-from .counting import CAMERA_CONNECTING, parse_vision_command, status_payload
+from .counting import (
+    CAMERA_CONNECTING,
+    DOLULUK_BILINMIYOR,
+    DOLULUK_FOREIGN_FRESH_S,
+    doluluk_payload,
+    is_foreign_doluluk,
+    parse_vision_command,
+    status_payload,
+)
 
 log = logging.getLogger("aeroclass.vision.mqtt")
 
@@ -55,6 +68,9 @@ class MqttLink:
         self.occupancy_topic = f"{cfg.base}/occupancy"
         self.status_topic = f"{cfg.base}/status/vision"
         self.command_topic = f"{cfg.base}/cmd/vision"
+        self.doluluk_topic = f"{cfg.sensor_root}/sinif/doluluk" if cfg.sensor_root else None
+        self._doluluk_sent = False
+        self._foreign_until = 0.0  # time.monotonic(); bu ana kadar başka bir program yayımlıyor sayılır
         self._camera_state: str = CAMERA_CONNECTING
         self._paused = False
         self._lock = threading.Lock()
@@ -88,6 +104,8 @@ class MqttLink:
             self.cfg.mqtt_host, self.cfg.mqtt_port, " [şifreli]" if self.cfg.mqtt_tls else "", self.cfg.base,
         )  # fmt: skip
         self.client.subscribe(self.command_topic, qos=1)
+        if self.doluluk_topic:
+            self.client.subscribe(self.doluluk_topic, qos=1)
         # Yeniden bağlanınca güncel kamera durumunu tekrar bildir.
         with self._lock:
             state = self._camera_state
@@ -108,6 +126,9 @@ class MqttLink:
         self.connected = False
 
     def _on_message(self, _c, _userdata, msg) -> None:
+        if msg.topic == self.doluluk_topic:
+            self._on_doluluk(msg.payload)
+            return
         paused = parse_vision_command(msg.payload)
         if paused is None:
             log.warning("Geçersiz komut yok sayıldı (%s): %r", msg.topic, bytes(msg.payload)[:80])
@@ -147,8 +168,38 @@ class MqttLink:
     def publish_occupancy(self, payload: dict) -> None:
         self.client.publish(self.occupancy_topic, json.dumps(payload, separators=(",", ":")), qos=0)
 
+    def _on_doluluk(self, raw: bytes) -> None:
+        if not is_foreign_doluluk(raw, time.time()):
+            return
+        with self._lock:
+            first = not self.doluluk_yielding
+            self._foreign_until = time.monotonic() + DOLULUK_FOREIGN_FRESH_S
+        if first:
+            log.warning(
+                "%s başlığına başka bir program yazıyor (büyük olasılıkla sınıf PC'si: aeroclass_pc.py). Kamera servisi "
+                "o çalıştığı sürece bu başlığa yazmıyor. Kişi sayısı uygulamaya her zamanki gibi gider. "
+                "Bu uyarıyı kapatmak için .env içinde SENSOR_ROOT=0.",
+                self.doluluk_topic,
+            )
+
+    @property
+    def doluluk_yielding(self) -> bool:
+        """Başka bir program `sinif/doluluk` yayımlıyor: bu servis o başlığa yazmaz."""
+        return time.monotonic() < self._foreign_until
+
+    def publish_doluluk(self, payload: dict) -> None:
+        """Düğümlere sınıf durumu (retained). Düğümler yalnızca `durum` alanını okur."""
+        if not self.doluluk_topic or self.doluluk_yielding:
+            return
+        self._doluluk_sent = True
+        self.client.publish(self.doluluk_topic, json.dumps(payload, separators=(",", ":")), qos=1, retain=True)
+
     def close(self) -> None:
         try:
+            if self._doluluk_sent and self.connected and not self.doluluk_yielding:
+                # Servis kapanınca son "boş" kararı broker'da kalmasın: düğümler ışık önerisini yanlışlıkla vermesin.
+                stale = doluluk_payload(time.time(), DOLULUK_BILINMIYOR, None)
+                self.client.publish(self.doluluk_topic, json.dumps(stale, separators=(",", ":")), qos=1, retain=True)
             info = self.client.publish(self.status_topic, json.dumps(status_payload(False)), qos=1, retain=True)
             if self.connected:
                 info.wait_for_publish(2)

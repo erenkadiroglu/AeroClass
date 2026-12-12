@@ -25,6 +25,8 @@ class Config:
     mqtt_ca_file: str = ""  # "" = işletim sisteminin güvenilir sertifikaları
     prefix: str = "aeroclass"
     room: str = "sinif-101"
+    # Düğüm yazılımının başlık kökü; kişi sayısı düğümlere `<kök>/sinif/doluluk` olarak da gider. "" = gönderilmez.
+    sensor_root: str = "aeroforge/aeroclass/d101"
     camera_id: str = "tapo-c200"
     model: str = "yolo11s.pt"
     imgsz: int = 960
@@ -76,6 +78,17 @@ def _float(name: str, default: float, minimum: float | None = None) -> float:
     return value
 
 
+def normalize_sensor_root(raw: str) -> str:
+    """`aeroforge/aeroclass/d101/#` ya da sonda `/` yazılsa da kökü düzeltir. `0` / `-` = doluluk yayını kapalı."""
+    root = raw.strip()
+    if root in ("0", "-"):
+        return ""
+    root = root.removesuffix("#").rstrip("/")
+    if "+" in root or "#" in root:
+        raise SystemExit(f"SENSOR_ROOT joker karakter (+ #) içeremez, okunan değer: {raw!r}")
+    return root
+
+
 def _mqtt_settings() -> dict:
     """MQTT ayarları (`.env`). Servis ve `tools.check_mqtt` aynı okumayı kullanır."""
     port = int(_float("MQTT_PORT", 1883, 1))
@@ -96,6 +109,7 @@ def _mqtt_settings() -> dict:
         "mqtt_ca_file": ca_file,
         "prefix": _env("MQTT_PREFIX", "aeroclass"),
         "room": _env("ROOM_ID", "sinif-101"),
+        "sensor_root": normalize_sensor_root(_env("SENSOR_ROOT", "aeroforge/aeroclass/d101")),
     }
 
 

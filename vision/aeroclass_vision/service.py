@@ -13,6 +13,7 @@ from .counting import (
     CAMERA_CONNECTING,
     CAMERA_NO_SIGNAL,
     CAMERA_OK,
+    DolulukTracker,
     LightInfo,
     RateMeter,
     Sample,
@@ -115,6 +116,13 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
     last_count: int | None = None
     state = ""
     was_paused = False
+    doluluk = DolulukTracker()
+
+    def report_doluluk(count: int | None) -> None:
+        # Düğümlere sınıf durumu: ders / boş (30 sn kesintisiz 0 kişi) / bilinmiyor (görüntü yok, duraklatıldı).
+        payload = doluluk.update(time.monotonic(), count, time.time())
+        if payload and link:
+            link.publish_doluluk(payload)
 
     while not stop.is_set():
         # Hedef işlem hızını aşmamak için bekle (kamera 15 kare/sn verse de sayım için 1–2 yeterli).
@@ -136,6 +144,7 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
             window.clear()
             light_window.clear()
             last_count = None
+            report_doluluk(None)
             if on_result:
                 on_result(Snapshot(state=state))
             continue
@@ -147,6 +156,7 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
                 light_window.clear()
                 last_count = None
                 was_paused = True
+            report_doluluk(None)
             if on_result:
                 on_result(Snapshot(state=state, paused=True))
             stop.wait(0.5)
@@ -185,6 +195,8 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
                 detector.last_ms,
                 ", AZ IŞIK" if low_light else "",
             )
+        if ready:
+            report_doluluk(count)
         if on_result:
             on_result(Snapshot(people, count, light, rate.rate(now), state))
 
@@ -221,6 +233,8 @@ def run(cfg: Config, stop: threading.Event | None = None, detector: PersonDetect
         "Kaynak: %s | model %s | hedef %.1f kare/sn | %.1f sn medyan | ROI: %s",
         source.label, cfg.model_label, cfg.target_fps, cfg.smoothing_s, f"{len(cfg.roi)} nokta" if cfg.roi else "tüm kare",
     )  # fmt: skip
+    if link and link.doluluk_topic:
+        log.info("Düğümlere sınıf durumu: %s (boş / ders / bilinmiyor)", link.doluluk_topic)
 
     try:
         if not cfg.show:

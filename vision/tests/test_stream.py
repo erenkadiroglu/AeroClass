@@ -63,6 +63,9 @@ class FakeLink:
     def publish_occupancy(self, payload):
         self.published.append((time.monotonic(), payload["count"]))
 
+    def publish_doluluk(self, payload):
+        pass
+
 
 def run_loop(detector, cfg, seconds):
     link, stop = FakeLink(), threading.Event()
