@@ -237,7 +237,7 @@ describe('arıza ve ek bilgiler', () => {
 
   it('ölçüm satırı için kısa bilgi üretir', () => {
     const t = parse(SAG, 'sag');
-    assert.equal(metricNote('temp', t), 'hissedilen 22,5 °C');
+    assert.equal(metricNote('temp', t), 'hissedilen 22,5\u00a0°C');
     assert.equal(metricNote('noise', t), 'Ders işleniyor');
     assert.equal(metricNote('co2', t), undefined);
     assert.equal(metricNote('co2', { ...t, warmup: true }), 'sensör ısınıyor');

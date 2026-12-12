@@ -288,7 +288,7 @@ export function metricNote(metric: MetricKey, t: Telemetry | undefined): string 
   if (!t) return undefined;
   switch (metric) {
     case 'temp':
-      return t.feelsLike !== undefined && Number.isFinite(t.feelsLike) ? `hissedilen ${fmt1(t.feelsLike)} °C` : undefined;
+      return t.feelsLike !== undefined && Number.isFinite(t.feelsLike) ? `hissedilen ${fmt1(t.feelsLike)}\u00a0°C` : undefined;
     case 'noise':
       return t.soundActivity && t.soundActivity !== 'belirsiz' ? SOUND_ACTIVITY_TEXT[t.soundActivity] : undefined;
     case 'co2':

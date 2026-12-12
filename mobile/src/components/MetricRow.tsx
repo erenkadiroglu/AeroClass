@@ -46,7 +46,7 @@ export function MetricRow({
       <Icon name={def.icon} size={22} color={c.textDim} />
       <View style={{ flex: 1.1, gap: 2 }}>
         <Txt variant="bodyStrong">{def.label}</Txt>
-        <Txt variant="micro" tone={note ? 'dim' : 'faint'} numberOfLines={1}>
+        <Txt variant="micro" tone={note ? 'dim' : 'faint'}>
           {note ?? def.sensor}
         </Txt>
       </View>
