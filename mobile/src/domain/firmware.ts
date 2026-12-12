@@ -268,6 +268,16 @@ export const VENTILATION_SHORT: Readonly<Record<string, string>> = {
   kapatilabilir: 'kapatılabilir',
 };
 
+/**
+ * Hava kirliliği oranı (yazılımın `hava.kirlilik_orani`): MQ-135'in şu anki direncinin kalibrasyondaki temiz havaya
+ * oranı. 1,0 = kalibrasyondaki kadar temiz, 2,0 = iki kat kirli. Yazılım belgesine göre genel hava kalitesinin en
+ * güvenilir göstergesidir (CO₂ ppm değeri bir tahmindir).
+ */
+export function pollutionText(v: number | undefined): string {
+  if (v === undefined || !Number.isFinite(v)) return '—';
+  return `${v.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kat`;
+}
+
 const fmt1 = (v: number) => v.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**

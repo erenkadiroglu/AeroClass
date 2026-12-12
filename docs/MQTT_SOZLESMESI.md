@@ -1,105 +1,133 @@
-# MQTT veri sözleşmesi (v2)
+# MQTT veri sözleşmesi (v3)
 
-Mobil uygulama, web paneli, üç ESP32 sensör düğümü ve kişi sayım servisi birbirine yalnızca bu sözleşme üzerinden
-bağlıdır. Bir tarafın içi değişse de sözleşmeye uyduğu sürece diğerleri etkilenmez. Sözleşmede değişiklik yapılacaksa
-bileşenler birlikte güncellenir ve `v` alanı artırılır. Eski istemcileri bozmayan **isteğe bağlı** alan eklemeleri
-sürümü değiştirmez.
+Mobil uygulama, web paneli, üç ESP32 sensör düğümü ve kişi sayım servisi birbirine yalnızca MQTT mesajlarıyla
+bağlıdır. Sözleşmenin iki parçası vardır:
 
-**v2'de değişen (1.4.0):** Tek ESP32 yerine sınıfa yayılmış **üç düğüm** (Sol, Orta, Sağ) var. Her düğüm yalnızca
-kendi sensörlerini kendi başlığına gönderir; uygulama ve panel bunları birleştirir. Pencere sensörü iki tane
-(`windows: [P1, P2]`). Dış ortam ısısı (`outTemp`) kaldırıldı; yerine sınıfın içindeki termometre **Isı**
-(`roomTemp`) geldi. **Menfez** (`ductTemp`) tavan klimasının kanalındaki sıcaklıktır. Kapı sensörü yok; fan şimdilik
-yok (uygun bir fan bulunursa `cmd/fan` ile geri eklenecek). Eski v1 tek düğüm (`telemetry`, `status/esp32`) hâlâ
-kabul edilir.
+| Parça | Kim yazdı | Konu kökü (varsayılan) | Sürüm |
+| --- | --- | --- | --- |
+| **Sensör düğümleri** (Sol, Orta, Sağ) | Düğüm yazılımı (`aeroclass_sol/orta/sag.ino`) | `aeroforge/aeroclass/d101/` | **FW 0.6** |
+| **Kişi sayımı** (kamera + YOLO) | Bu depo, `vision/` | `aeroclass/sinif-101/` | `v` = 2 |
+
+**v3'te değişen (1.5.0):** Düğümlerin gerçek yazılımı kendi şemasıyla (Türkçe alan adları, iç içe nesneler, `null` =
+ölçüm yok) yayın yapıyor. Yazılıma dokunmak yerine uygulama bu şemayı okur (`mobile/src/domain/firmware.ts`). Eski
+v2 sensör başlıkları (`…/telemetry/sol` vb.) ve v1 tek düğüm (`…/telemetry`, `status/esp32`) kaldırıldı. Kişi sayımı
+mesajları değişmedi.
+
+Düğüm yazılımı ve kendi şema belgesi (`MQTT_SEMA.md`) arkadaşımızın paketindedir. Pakette gerçek Wi-Fi ve EMQX
+şifreleri olduğu için **depoya eklenmez**. Bu belge, uygulamanın o şemadan neyi nasıl kullandığını anlatır.
 
 ## Düğümler ve sensörler
 
-| Düğüm | Başlık adı | EMQX kullanıcısı | Sensörler | Gönderdiği alanlar |
+| Düğüm | Konu adı | EMQX kullanıcısı | Sensörler | Uygulamada |
 | --- | --- | --- | --- | --- |
-| **Sol** (pencere duvarı) | `sol` | `aeroclass-sol` | BH1750, DS18B20 (ısı), MC-38 ×2, INMP441, MQ-135 | `lux`, `roomTemp`, `windows`, `noise`, `noisePeak`, `co2`, `warmup` |
-| **Orta** (tavan kliması) | `orta` | `aeroclass-orta` | DHT11, DS18B20 (menfez, klima kanalında) | `temp`, `hum`, `ductTemp` |
-| **Sağ** (karşı duvar) | `sag` | `aeroclass-sag` | BH1750, DHT11, INMP441, MQ-135 | `lux`, `temp`, `hum`, `noise`, `noisePeak`, `co2`, `warmup` |
+| **Sol** (pencere duvarı) | `sol-01` | `aeroclass-sol` | MQ-135, DS18B20 (ısı), BH1750, INMP441, MC-38 ×2 | CO₂, Isı, ışık, ses, Pencere 1–2 |
+| **Orta** (tavan kliması) | `orta-01` | `aeroclass-orta` | DHT11, DS18B20 (menfez, klima kanalında) | Sıcaklık, nem, Menfez, havalandırma önerisi |
+| **Sağ** (karşı duvar) | `sag-01` | `aeroclass-sag` | MQ-135, DHT11, BH1750, INMP441 | CO₂, sıcaklık, nem, ışık, ses |
 
-Başlık adında Türkçe karakter kullanılmaz (`sag`, `sağ` değil). Uygulama yine de `SAĞ`, `aeroclass-sag`, `sag-01`
-gibi adları tanır (önek ve büyük/küçük harf farkı yok sayılır).
+Konu adında Türkçe karakter yoktur (`sag-01`). Uygulama `sag`, `SAĞ`, `aeroclass-sag` gibi yazımları da tanır.
 
 ## Başlıklar
 
-Tüm başlıklar `<önek>/<sınıf>/` kökü altındadır. Varsayılan: `aeroclass/sinif-101/`.
+| Başlık | Yayımlayan | Retain | Sıklık | Uygulamada |
+| --- | --- | --- | --- | --- |
+| `<kök>/<düğüm>/telemetri` | Düğüm | Hayır | Değer değişince + **10 sn**'de bir | Ölçümler (düğümün tam durumu) |
+| `<kök>/<düğüm>/durum` | Düğüm (LWT) | **Evet** | Bağlanınca / kopunca | Çevrimiçi / çevrimdışı, FW, IP |
+| `<kök>/<düğüm>/saglik` | Düğüm | **Evet** | Sensör durumu değişince | Arızalı sensör ve nedeni |
+| `<kök>/<düğüm>/olay` · `ozet` | Düğüm | Hayır | Olay anında / dakikada bir | Yalnızca **Veri akışı** ekranı |
+| `aeroclass/sinif-101/occupancy` | Kişi sayım servisi | Hayır | Sayı değişince; değilse 5 sn'de bir | Kişi sayısı |
+| `aeroclass/sinif-101/status/vision` | Kişi sayım servisi (LWT) | **Evet** | Bağlanınca / kopunca | Kamera ve servis durumu |
+| `aeroclass/sinif-101/cmd/vision` | Mobil uygulama / web paneli | **Evet** | Kullanıcı değiştirdikçe | Sayımı duraklat / sürdür |
 
-| Başlık | Yayımlayan | Dinleyen | QoS | Retain | Sıklık |
-| --- | --- | --- | --- | --- | --- |
-| `…/telemetry/sol` · `…/telemetry/orta` · `…/telemetry/sag` | İlgili ESP32 | Uygulama, panel | 0 | Hayır | **10 sn** |
-| `…/status/sol` · `…/status/orta` · `…/status/sag` | İlgili ESP32 (LWT) | Uygulama, panel | 1 | **Evet** | Bağlanınca / kopunca |
-| `…/occupancy` | Kişi sayım servisi | Uygulama, panel | 0 | Hayır | Sayı değişince hemen; değişmezse 5 sn'de bir |
-| `…/status/vision` | Kişi sayım servisi (LWT) | Uygulama, panel | 1 | **Evet** | Bağlanınca / kopunca |
-| `…/cmd/vision` | Mobil uygulama / web paneli | Kişi sayım servisi | 1 | **Evet** | Kullanıcı değiştirdikçe |
-| `…/telemetry` · `…/status/esp32` | Eski tek düğüm (v1) | Uygulama, panel | — | — | Geriye uyumluluk |
+Uygulama `<kök>/#` ile kişi sayımının iki başlığına abone olur. Kökün altındaki diğer başlıklar (sınıf
+bilgisayarının yayımladığı `sinif/…`, `kamera-01/…`, `pc-01/durum` ve `…/komut`) yok sayılır.
 
-Uygulama `…/telemetry/+` ve `…/status/+` başlıklarına abone olur. **10 saniye** EMQX Cloud Serverless'ın ücretsiz
-kotası (≈ 1 GB/ay) için seçildi: 3 düğüm × ~200 bayt × 8 640 mesaj/gün ≈ 160 MB/ay, abonelerle birlikte kota içinde kalır.
+Kök, sınıf kimliği ve önek **Ayarlar › EMQX Cloud bağlantısı** bölümünden değiştirilebilir (mobil ve web aynı).
+Mobil uygulama ve web paneli broker'a **WebSocket** (`wss://…:8084/mqtt`), düğümler ve kişi sayım servisi
+**TCP + TLS** (`8883`) ile bağlanır.
 
-Mobil uygulama ve web paneli broker'a **WebSocket** (EMQX Cloud: `wss://…:8084/mqtt`, yerel Mosquitto:
-`ws://…:9001`), cihazlar **TCP + TLS** (EMQX Cloud: `8883`, yerel: `1883`) ile bağlanır.
+## `telemetri`
 
-## `telemetry/<düğüm>`
+Her mesaj düğümün **tam durumudur**. `null` "ölçüm yok" demektir (sensör arızalı ya da MQ-135 ısınıyor). Uygulama
+önceki değeri taşımaz; o düğümün o ölçümü boş kalır ve sınıf değeri diğer düğümlerden hesaplanır.
 
 ```json
-{ "v": 2, "node": "sol", "ts": 1764590000, "lux": 420, "roomTemp": 22.6, "windows": [false, true],
-  "noise": 52.3, "noisePeak": 61.0, "co2": 812, "warmup": false, "rssi": -61, "uptime": 3600 }
-
-{ "v": 2, "node": "orta", "ts": 1764590000, "temp": 23.4, "hum": 41, "ductTemp": 34.8, "rssi": -58, "uptime": 3600 }
-
-{ "v": 2, "node": "sag", "ts": 1764590000, "lux": 395, "temp": 23.1, "hum": 43, "noise": 49.8,
-  "noisePeak": 57.2, "co2": 790, "warmup": false, "rssi": -66, "uptime": 3600 }
+{"ts":1797012908,"sira":35,"sinif":"d101","dugum":"sol-01","rol":"sol","gonderim":"kalp",
+ "dis_sicaklik_c":22.6,"isik_lux":320,
+ "ses":{"db_spl_tahmini":50,"etkinlik":"ders"},
+ "hava":{"eco2_ppm":812,"isinma_tamam":true,"kalibrasyon_gerekli":false,"kirlilik_orani":1.9},
+ "pencere_1_acik":false,"pencere_2_acik":true,
+ "uyarilar":[],"arizalar":[],"rssi":-58,"calisma_s":252}
 ```
 
-| Alan | Tip | Birim | Kaynak | Düğüm |
-| --- | --- | --- | --- | --- |
-| `v` | tamsayı | — | Sözleşme sürümü (`2`) | Hepsi |
-| `node` | metin | — | `sol` / `orta` / `sag` (başlıktan da anlaşılır) | Hepsi |
-| `device` | metin | — | Cihaz kimliği (ör. `aeroclass-sol`) | Hepsi, isteğe bağlı |
-| `ts` | sayı | sn veya ms (epoch) | NTP saati | Hepsi |
-| `temp` | sayı | °C | DHT11 | Orta, Sağ |
-| `hum` | sayı | % | DHT11 | Orta, Sağ |
-| `roomTemp` | sayı | °C | DS18B20 — sınıfın içindeki termometre (**Isı**) | Sol |
-| `ductTemp` | sayı | °C | DS18B20 — tavan kliması kanalı (**Menfez**) | Orta |
-| `co2` | sayı | ppm (tahmini) | MQ-135 | Sol, Sağ |
-| `warmup` | mantıksal | — | MQ-135 ısınıyor mu | Sol, Sağ |
-| `noise` | sayı | dB (Leq) | INMP441 | Sol, Sağ |
-| `noisePeak` | sayı | dB | INMP441 | Sol, Sağ |
-| `lux` | sayı | lx | BH1750 | Sol, Sağ |
-| `windows` | mantıksal dizisi | `true` = açık | MC-38 ×2: `[Pencere 1, Pencere 2]` | Sol |
-| `rssi` | sayı | dBm | Wi-Fi | Hepsi |
-| `uptime` | sayı | sn | Firmware | Hepsi |
+Uygulamanın okuduğu alanlar (diğerleri yok sayılır):
 
-Pencere için `windows: [true, false]` önerilir; `window1` / `window2` ya da tek `window` da kabul edilir.
+| Yazılımdaki alan | Uygulamada | Düğüm | Not |
+| --- | --- | --- | --- |
+| `ic.sicaklik_c`, `ic.nem_yuzde` | Sıcaklık, nem | Orta, Sağ | DHT11 |
+| `dis_sicaklik_c` | **Isı** | Sol | DS18B20, sınıfın içindeki termometre (adı yazılımda "dış" kalmıştır) |
+| `menfez_sicaklik_c` | **Menfez** | Orta | DS18B20, tavan kliması kanalı |
+| `hava.eco2_ppm` | CO₂ (tahmini) | Sol, Sağ | MQ-135; ısınırken `null` |
+| `hava.isinma_tamam` | Isınma durumu | Sol, Sağ | `false` iken "sensör ısınıyor" |
+| `hava.kalibrasyon_gerekli` | "Kalibre edilmeli" uyarısı | Sol, Sağ | |
+| `hava.kirlilik_orani` | Saklanır | Sol, Sağ | |
+| `ses.db_spl_tahmini`, `ses.etkinlik` | Ses (dB), sınıf etkinliği | Sol, Sağ | INMP441 |
+| `isik_lux` | Işık | Sol, Sağ | BH1750 |
+| `pencere_1_acik`, `pencere_2_acik` | Pencere 1, Pencere 2 | Sol | MC-38 |
+| `konfor.hissedilen_c` | Hissedilen sıcaklık | Orta, Sağ | |
+| `sinif_durumu.havalandirma` | Pencere önerisi | Orta | `gerek_yok`, `pencere_acin`, `kisa_sure_acin`, `havalandiriliyor`, `kapiyi_da_acin`, `kapatilabilir`, `veri_yok` |
+| `arizalar` | Arızalı sensörler | Hepsi | `saglik` gelmediyse kullanılır |
+| `rssi`, `calisma_s` | Wi-Fi sinyali, çalışma süresi | Hepsi | `rssi: 0` = bağlı değil, gösterilmez |
+| `ts` | Ölçüm zamanı | Hepsi | `0` = saat ayarsız; alındığı an kullanılır |
 
-Her alan isteğe bağlıdır: arızalı bir sensörün alanı gönderilmeyebilir veya `null` olabilir. Uygulama paketi reddetmez;
-o düğümün son geçerli değerini kullanır, hiç değer yoksa "—" gösterir. Bilinmeyen alanlar (ör. eski `door`, `fan`,
-`outTemp`) sessizce yok sayılır.
+`sinif_durumu.eco2_ppm` gibi Orta düğümün sınıf özetindeki değerler başka düğümlerin kopyasıdır; ölçüm olarak
+sayılmaz.
+
+**Doğrulama:** Bir alan yanlış tipte ya da imkânsız aralıktaysa (ör. `ic.sicaklik_c: 300`) yalnızca o alan atılır;
+mesajın geri kalanı kullanılır. JSON nesnesi olmayan mesaj **Veri akışı** ekranında "Şemaya uymuyor" görünür.
 
 ### Birleştirme
 
-Uygulama ve panel her düğümün son paketini ayrı tutar ve **son 30 saniyede veri gönderen** düğümleri birleştirir:
+Uygulama ve panel her düğümün son mesajını ayrı tutar ve **son 30 saniyede veri gönderen** düğümleri birleştirir:
 
 | Ölçüm | Kural | Neden |
 | --- | --- | --- |
-| Sıcaklık, nem, ışık, ısı, menfez | Ortalama | Sınıfın genel durumu |
-| Ses, tepe ses | En yüksek | Gürültülü köşe sınıfı rahatsız eder |
+| Sıcaklık, nem, ışık, ısı, menfez, hissedilen | Ortalama | Sınıfın genel durumu |
+| Ses | En yüksek (etkinlik de o düğümden) | Gürültülü köşe sınıfı rahatsız eder |
 | CO₂ | En yüksek (ısınmakta olan sensör hariç) | En havasız bölge esas alınır |
-| Pencereler | Düğüm sırasıyla birleştirilir; biri açıksa "açık" | |
+| Pencereler | Düğüm sırasıyla; biri açıksa "açık" | |
+| Kalibrasyon uyarısı | Herhangi bir düğüm isterse | |
 
-Ölçüm ekranlarında her düğümün değeri ayrıca görülür (Grafikler → **Düğümler**).
+Ölçüm ekranlarında her düğümün değeri ayrıca görülür (Grafikler › **Düğümler**).
 
 **Klima durumu:** menfez − sınıf (ısı, yoksa sıcaklık) farkı ≥ 4 °C ise *ısıtıyor*, ≤ −4 °C ise *soğutuyor*, arada
 *kapalı* kabul edilir.
 
-**Doğrulama:** Aralık dışındaki değerler (ör. `hum: 140`) veya yanlış tipteki alanlar paketi geçersiz kılar.
-Geçersiz paketler **Veri akışı** ekranında "Şemaya uymuyor" olarak işaretlenir ve yok sayılır.
+## `durum` ve `saglik`
 
-**Zaman:** `ts` saniye veya milisaniye olabilir. Cihaz saati ayarlı değilse (NTP yok) ya da bir günden fazla
-sapıyorsa uygulama mesajın alındığı anı kullanır.
+```json
+{"durum":"cevrimici","rol":"sol","fw":"0.6.0","ip":"192.168.137.41","baglanti":"bulut"}
+{"durum":"cevrimdisi"}
+{"ts":1797012908,"dugum":"sol-01","sensorler":{"mq135":"ok","ds18b20":"ok","bh1750":"bulunamadi","inmp441":"ok"}}
+```
+
+`durum` retained'dir; düğüm koparsa broker LWT olarak `{"durum":"cevrimdisi"}` yayımlar. `baglanti: "yerel"`
+düğümün sınıf bilgisayarındaki yedek broker'a bağlandığını gösterir (düğüm listesinde "yerel broker").
+
+`saglik` her sensör için `ok` ya da bir arıza kodu taşır. Uygulama arızalı sensörü düğüm listesinde ve
+"<Düğüm> düğümde sensör arızası" önerisinde gösterir:
+
+| Kod | Gösterilen | Kod | Gösterilen |
+| --- | --- | --- | --- |
+| `bulunamadi` | bulunamadı | `aralik_disi` | imkânsız değer |
+| `okunamiyor` | okunamıyor | `donmus` | değer donmuş |
+| `adc_tavanda` | sinyal tavanda | `sinyal_yok` | sinyal yok |
+| `adc_tabanda` | sinyal yok (0 V) | | |
+
+Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul eder.
+
+**MQ-135 kalibrasyonu:** `kalibrasyon_gerekli: true` gelirse uygulama "Hava kalitesi sensörü kalibre edilmeli"
+önerisini gösterir. Kalibrasyon düğümde yapılır: düğüm temiz dış havaya yakınken Arduino Seri Monitör'den
+`kalibre` yazılır (ya da yazılımın `…/komut` başlığına `{"islem":"mq135_kalibre"}`). Ayar düğümde kalıcı saklanır.
 
 ## `occupancy`
 
@@ -121,15 +149,14 @@ sapıyorsa uygulama mesajın alındığı anı kullanır.
 Servis bu mesajı yalnızca kameradan **taze** görüntü gelirken gönderir. Kamera koptuğunda veya akış 5 sn'den uzun
 donduğunda yayın durur ve `status/vision` içindeki `camera` alanı `no_signal` olur.
 
-## `status/<düğüm>`
+## `status/vision`
 
 ```json
-{ "online": true, "ip": "192.168.1.42", "fw": "2.0.0" }
 { "online": true, "fw": "yolo11s-960", "camera": "ok", "paused": false, "roi": true,
   "preview": { "url": "http://192.168.1.20:8090", "token": "…" } }
 ```
 
-`camera` yalnızca `status/vision` mesajında bulunur:
+`camera` alanının değerleri:
 
 | Değer | Anlamı | Uygulamanın davranışı |
 | --- | --- | --- |
@@ -170,8 +197,7 @@ Anahtar yoksa veya yanlışsa `403`, aynı anda 3'ten fazla izleyici varsa `503`
 `preview` alanını doğrular (`url` yalnızca `http(s)://adres[:port]`, `token` yalnızca harf/rakam/`-`/`_`);
 uymazsa alanı yok sayar, paketin geri kalanı geçerli kalır.
 
-Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul eder. Kamera `no_signal` iken kişi sayım
-servisine bu kural uygulanmaz (servis bilerek sayı göndermiyordur; gerçekten çökerse LWT gelir). Kişi sayısının
+Kamera `no_signal` iken kişi sayım servisine 30 saniye kuralı uygulanmaz (servis bilerek sayı göndermiyordur; gerçekten çökerse LWT gelir). Kişi sayısının
 kendisi 15 saniyeden eskiyse bayat sayılır ve gösterilmez. Yaş, mesajın **uygulamaya ulaştığı andan** ölçülür;
 bilgisayarın saati telefonunkinden ya da tarayıcınınkinden farklı olsa da sayı yanlışlıkla bayat görünmez.
 
@@ -194,17 +220,20 @@ panelindeki **Kişi sayımı** sayfasından / panel kartından gönderilir. Sın
 
 ## Elle deneme
 
-Mosquitto istemci araçlarıyla (yerel broker):
+Mosquitto istemci araçlarıyla EMQX Cloud'a bağlanılır (`emqxsl-ca.crt` EMQX konsolundan indirilir). Şifreler belgeye
+ve depoya yazılmaz:
 
 ```bash
 # Tüm mesajları izle
-mosquitto_sub -h localhost -t 'aeroclass/#' -v
-
-# Sol düğümden sahte bir ölçüm gönder (Pencere 2 açık)
-mosquitto_pub -h localhost -t aeroclass/sinif-101/telemetry/sol \
-  -m '{"v":2,"node":"sol","lux":350,"roomTemp":22.5,"windows":[false,true],"noise":58,"co2":1600}'
+mosquitto_sub -h <adres>.emqxsl.com -p 8883 --cafile emqxsl-ca.crt -u <kullanıcı> -P <şifre> \
+  -t 'aeroforge/aeroclass/d101/#' -t 'aeroclass/#' -v
 ```
 
-EMQX Cloud'a bağlanırken `-p 8883 --cafile emqxsl-ca.crt -u <kullanıcı> -P <şifre>` eklenir. Şifreler belgeye ve
-depoya yazılmaz. Proje içindeki simülatör üç düğümü ve kamerayı birlikte taklit eder:
-`npm run simulate -- --url mqtts://…:8883 --interval 10` (mobil klasöründe).
+Proje içindeki simülatör üç düğümü (FW 0.6 şemasıyla) ve kamerayı birlikte taklit eder (mobil klasöründe):
+
+```bash
+npm run simulate -- --url mqtts://<adres>.emqxsl.com:8883 --username <kullanıcı> --password <şifre> --root aeroforge/aeroclass/deneme
+```
+
+Gerçek düğümler çalışırken simülatörü aynı köke yayınlatmayın; `--root` ile ayrı bir kök verip uygulamada
+**Sensör konu kökü** alanını aynı değere çevirin. `--scenario sensor-fault` gibi senaryolar da seçilebilir.

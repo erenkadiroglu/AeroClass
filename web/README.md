@@ -1,6 +1,6 @@
 # AeroClass web paneli
 
-> Geliştiren: **Emine KOCA**. Mobil 1.4.0 (üç düğüm, sözleşme v2) ile uyum, kişi sayımı sayfası ve aydınlık tema ekip tarafından eklendi.
+> Geliştiren: **Emine KOCA**. Mobil 1.5.0 (üç düğüm, yazılım FW 0.6) ile uyum, kişi sayımı sayfası ve aydınlık tema ekip tarafından eklendi.
 
 Öğretmen bilgisayarı ve projeksiyon için masaüstü arayüz. Mobil uygulamanın web karşılığıdır: aynı MQTT
 broker'ına bağlanır, aynı veri sözleşmesini ([MQTT_SOZLESMESI.md](../docs/MQTT_SOZLESMESI.md)) ve aynı
@@ -47,24 +47,24 @@ sınıf, gürültülü sınıf, teneffüs, havalandırma, boş sınıf, kamera k
 **Ayarlar → MQTT broker** bölümüne mobil uygulamadaki değerlerin aynısını girin ve **Kaydet ve canlı moda geç**'e
 basın:
 
-| Broker | Web panelinde adres | Kullanıcı adı / şifre |
-| --- | --- | --- |
-| EMQX Cloud (önerilen) | `wss://<konsoldaki Address>:8084/mqtt` | Zorunlu (konsol › Access Control › Authentication) |
-| Yerel Mosquitto ([infra/mosquitto](../infra/mosquitto)), aynı bilgisayarda | `ws://localhost:9001` | — |
-| Yerel Mosquitto, başka bilgisayarda | `ws://<o bilgisayarın IP adresi>:9001` | — |
+| Alan | Değer |
+| --- | --- |
+| Broker adresi | `wss://<konsoldaki Address>:8084/mqtt` (düğümlerle aynı EMQX dağıtımı) |
+| Sensör konu kökü | `aeroforge/aeroclass/d101` |
+| Kullanıcı adı / şifre | Zorunlu (konsol › Access Control › Authentication) |
 
 Adres yanlış yazılırsa (ör. EMQX'te `ws://` ya da 8083 portu) panel kaydetmeden önce uyarır. Şifre yalnızca bu
 tarayıcıda (localStorage) saklanır; ortak kullanılan bir bilgisayarda kaydetmeyin. Panel için ayrı bir EMQX
 kullanıcısı açmak (yalnızca okuma + `cmd/vision` yazma izni) en güvenli yoldur.
 
-Konu öneki (`aeroclass`) ve sınıf kimliği (`sinif-101`) ESP32'nin `config.h` dosyası ve mobil uygulamayla aynı
-olmalıdır.
+Sensör konu kökü düğüm yazılımıyla, kişi sayımı öneki (`aeroclass`) ve sınıf kimliği (`sinif-101`) kişi sayım
+servisinin `.env` dosyasıyla aynı olmalıdır.
 
-Donanımsız canlı deneme: broker'ı başlatıp mobil uygulamanın simülatörünü çalıştırın; panel ve telefon aynı
-verileri gösterir.
+Donanımsız canlı deneme: mobil uygulamanın simülatörünü ayrı bir köke yayınlatın, panelde **Sensör konu kökü**nü aynı
+değere çevirin; panel ve telefon aynı verileri gösterir.
 
 ```bash
-cd mobile && npm run simulate -- --url mqtt://localhost:1883
+cd mobile && npm run simulate -- --url mqtts://<adres>.emqxsl.com:8883 --username <kullanıcı> --password <şifre> --root aeroforge/aeroclass/deneme
 ```
 
 ### Canlı kamera görüntüsü

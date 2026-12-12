@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { scoreSeverity } from '@/domain/evaluate';
-import { metricNote, VENTILATION_SHORT } from '@/domain/firmware';
+import { metricNote, pollutionText, VENTILATION_SHORT } from '@/domain/firmware';
 import { METRIC_ORDER, metricValues } from '@/domain/metrics';
 import { HVAC_TEXT, hvacMode, roomReference, windowsText } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
@@ -226,7 +226,7 @@ export function Dashboard() {
       <div style={{ marginTop: 28 }}>
         <Section title="Diğer ölçümler">
           <div className="card facts">
-            <Fact label="Tepe ses seviyesi" value={t?.noisePeak !== undefined ? `${num(t.noisePeak)} dB` : '—'} />
+            <Fact label="Hava kirliliği (temiz havaya göre)" value={pollutionText(t?.pollution)} />
             <Fact
               label="Kamera tespit güveni"
               value={occ.state === 'live' && occ.occupancy?.confidence !== undefined ? `%${num(occ.occupancy.confidence * 100)}` : '—'}

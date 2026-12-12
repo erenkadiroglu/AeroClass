@@ -94,10 +94,12 @@ describe('yazılımın ek değerleri', () => {
       [
         pkt('sol', { noise: 48, soundActivity: 'sessiz' }),
         pkt('orta', { feelsLike: 24, ventilation: 'pencere_acin' }),
-        pkt('sag', { noise: 62, soundActivity: 'hareketli', feelsLike: 25, co2Calibrate: true }),
+        pkt('sag', { noise: 62, soundActivity: 'hareketli', feelsLike: 25, co2Calibrate: true, pollution: 1.4 }),
+        pkt('ek', { pollution: 3, warmup: true }),
       ],
       NOW,
     )!;
+    assert.equal(c.pollution, 1.4, 'ısınan sensörün oranı sayılmaz');
     assert.equal(c.feelsLike, 24.5);
     assert.equal(c.soundActivity, 'hareketli');
     assert.equal(c.ventilation, 'pencere_acin');

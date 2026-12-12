@@ -3,7 +3,10 @@
 AeroClass'ın parçaları (üç ESP32 sensör düğümü — Sol, Orta, Sağ —, kamera ile kişi sayım servisi, mobil uygulama ve
 web paneli) aynı MQTT broker'ı üzerinden haberleşir. Proje **tamamen EMQX Cloud üzerinde** çalışır: mobil ve web,
 verileri EMQX'ten okur; ESP32'ler verileri EMQX'e yazar. Bu belge broker olarak **EMQX Cloud Serverless** (ücretsiz plan) kurulumunu anlatır.
-Yerel Mosquitto ile kurulum için bkz. [KURULUM.md](KURULUM.md).
+
+> **Tek dağıtım kuralı.** Düğüm yazılımındaki sunucu adresi (`MQTT_SUNUCU`), kişi sayım servisinin `MQTT_HOST`'u ve
+> uygulamadaki broker adresi **aynı EMQX dağıtımını** göstermelidir. Farklı dağıtımlara bağlanan parçalar birbirini
+> görmez: uygulama "bağlı" görünür ama düğümlerden veri gelmez.
 
 ```mermaid
 flowchart LR
@@ -17,13 +20,12 @@ flowchart LR
 
 ## Neden EMQX Cloud?
 
-| | EMQX Cloud (ücretsiz) | Yerel Mosquitto | Herkese açık deneme broker'ları |
-| --- | --- | --- | --- |
-| Ücret | 0 $ (aylık kota içinde) | Ücretsiz, açık kaynak | Ücretsiz |
-| Erişim | Her yerden (mobil veri dahil) | Yalnızca aynı ağ | Her yerden |
-| Güvenlik | Şifreli (TLS) + kullanıcı adı/şifre zorunlu | Yerel ağla sınırlı | Herkes her şeyi okur |
-| Kullanım şartı | Üretimde kullanılabilir, %99,9 çalışma taahhüdü | — | Yalnızca öğrenme/deneme; üretim yasak |
-| İnternet giderse | Sistem durur | Çalışmaya devam eder | Sistem durur |
+- Her yerden erişilir (okul Wi-Fi'ı, hotspot, mobil veri); sınıfta sunucu çalıştırmak gerekmez.
+- Bağlantı şifrelidir (TLS) ve kullanıcı adı + şifre zorunludur. Herkese açık deneme sunucularında (HiveMQ, test
+  broker'ları) herkes her mesajı okuyabildiği için uygulamadan kaldırıldılar; eski ayarda bunlardan biri kayıtlıysa
+  uygulama simülasyona döner ve EMQX adresinin yazılmasını ister.
+- İnternet giderse sistem durur. Düğüm yazılımı bu durumda sınıf bilgisayarındaki yedek broker'a geçebilir
+  (`baglanti: "yerel"`); uygulama bunu düğüm listesinde "yerel broker" olarak gösterir.
 
 **Ücretsiz kota** (EMQX fiyat sayfası, Aralık 2026): ayda 1 milyon oturum dakikası, 1 GB veri, 1 milyon kural
 işlemi. AeroClass için tahmini kullanım: 3 ESP32 + servis + 2 istemci 7/24 bağlı ≈ ayda 260.000 oturum dakikası
@@ -56,12 +58,14 @@ ver (şifreleri kimseyle mesajla paylaşma, sohbete ya da ekran görüntüsüne 
 
 | Kullanıcı adı | Nerede kullanılır |
 | --- | --- |
-| `aeroclass-sol` | Sol ESP32 (`secrets.h`) — başlık: `telemetry/sol`, `status/sol` |
-| `aeroclass-orta` | Orta ESP32 (`secrets.h`) — başlık: `telemetry/orta`, `status/orta` |
-| `aeroclass-sag` | Sağ ESP32 (`secrets.h`) — başlık: `telemetry/sag`, `status/sag` (Türkçe karakter yok: `sag`) |
+| `aeroclass-sol` | Sol ESP32 (`aeroclass_sol.ino`) — başlıklar: `aeroforge/aeroclass/d101/sol-01/…` |
+| `aeroclass-orta` | Orta ESP32 (`aeroclass_orta.ino`) — `…/orta-01/…` |
+| `aeroclass-sag` | Sağ ESP32 (`aeroclass_sag.ino`) — `…/sag-01/…` (Türkçe karakter yok) |
 | `vision` | Kişi sayım servisi (`vision/.env`) |
-| `app` | Telefondaki uygulama ve web paneli (Ayarlar → MQTT broker) |
-| `esp32` | Eski tek düğümlü kurulum (v1). Üç düğüme geçilince silinebilir. |
+| `aeroclass-uygulama` | Telefondaki uygulama ve web paneli (Ayarlar › EMQX Cloud bağlantısı). Eski kurulumlarda `app` adıyla açılmış olabilir; ad serbesttir. |
+
+Düğüm kullanıcıları ve şifreleri düğüm yazılımının içinde hazırdır; yazılımı yazan kişi bunları kendi dağıtımında
+oluşturmuştur. Uygulama ve servis kullanıcılarını **aynı dağıtıma** eklemek yeterlidir.
 
 Ayrı kullanıcılar sayesinde biri sızarsa yalnızca o şifre değiştirilir. Her ESP32'nin **Client ID**'si de farklı
 olmalı (ör. `aeroclass-sol-<MAC son 4 hane>`); iki cihaz aynı Client ID ile bağlanırsa EMQX birini sürekli koparır.
@@ -70,19 +74,20 @@ olmalı (ör. `aeroclass-sol-<MAC son 4 hane>`); iki cihaz aynı Client ID ile b
 istatistik okumak) içindir; cihazlar onunla bağlanmaz. ESP32'ler yukarıdaki **kullanıcı adı + şifre** ve **CA
 sertifikası** ile TLS 8883'ten bağlanır. API anahtarını cihaz koduna koymaya gerek yoktur.
 
-Ayrı kullanıcılar sayesinde biri sızarsa yalnızca o şifre değiştirilir.
-
 **İsteğe bağlı, önerilir: yetkilendirme (Authorization).** Varsayılan olarak her kullanıcı her başlığa yazabilir.
 Daha sıkı kurulum için *Access Control → Authorization* bölümünde:
 
 | Kullanıcı | Yayınlayabilir | Abone olabilir |
 | --- | --- | --- |
-| `aeroclass-sol` | `aeroclass/+/telemetry/sol`, `aeroclass/+/status/sol` | — |
-| `aeroclass-orta` | `aeroclass/+/telemetry/orta`, `aeroclass/+/status/orta` | — |
-| `aeroclass-sag` | `aeroclass/+/telemetry/sag`, `aeroclass/+/status/sag` | — |
+| `aeroclass-sol` | `aeroforge/aeroclass/d101/sol-01/#` | Aşağıdaki düğüm aboneliği (kendi `komut`u: `sol-01/komut`) |
+| `aeroclass-orta` | `aeroforge/aeroclass/d101/orta-01/#` | Aşağıdaki düğüm aboneliği (`orta-01/komut`) |
+| `aeroclass-sag` | `aeroforge/aeroclass/d101/sag-01/#` | Aşağıdaki düğüm aboneliği (`sag-01/komut`) |
 | `vision` | `aeroclass/+/occupancy`, `aeroclass/+/status/vision`, `aeroclass/+/diag/#` | `aeroclass/+/cmd/vision`, `aeroclass/+/diag/#` |
-| `app` | `aeroclass/+/cmd/#` | `aeroclass/#` |
-| `esp32` (eski) | `aeroclass/+/telemetry`, `aeroclass/+/status/esp32` | — |
+| `aeroclass-uygulama` | `aeroclass/+/cmd/#` | `aeroforge/aeroclass/d101/#`, `aeroclass/#` |
+
+Düğüm aboneliği (FW 0.6, üç düğüm aynı): kendi `…/<düğüm>/komut` başlığı, `aeroforge/aeroclass/d101/sol-01/telemetri`,
+`aeroforge/aeroclass/d101/sag-01/telemetri` ve `aeroforge/aeroclass/d101/sinif/doluluk`. Yazılım güncellenince bu
+liste değişebilir; emin değilsen düğüm kullanıcılarına kural yazma, yalnızca uygulama ve servis kullanıcılarını sınırla.
 
 İzin kuralı yanlış yazılırsa EMQX mesajı sessizce düşürür (cihaz "bağlı" görünür ama veri gelmez). Kuralları ekledikten
 sonra web panelinin **Veri akışı** sayfasında üç düğümden de mesaj geldiğini kontrol et.
@@ -112,45 +117,34 @@ sonra web panelinin **Veri akışı** sayfasında üç düğümden de mesaj geld
 4. Servisi başlat: `.\.venv\Scripts\python.exe person_counter.py --show`. Günlükte
    `MQTT bağlı: …emqxsl.com:8883 [şifreli]` görünmeli.
 
-## 4. Mobil uygulama
+## 4. Mobil uygulama ve web paneli
 
-**Ayarlar → Veri kaynağı → Canlı (MQTT)**, sonra **MQTT broker** bölümünde:
+**Ayarlar › Veri kaynağı › Canlı (MQTT)**, sonra **EMQX Cloud bağlantısı** bölümünde:
 
 | Alan | Değer |
 | --- | --- |
-| Hazır ayar | **EMQX Cloud** (adres şablonunu doldurur) |
-| Broker adresi | `wss://xxxxxxxx.ala.<bölge>.emqxsl.com:8084/mqtt` |
-| Kullanıcı adı / şifre | `app` / şifresi |
-| Konu öneki / Sınıf kimliği | `aeroclass` / `sinif-101` (servis ve ESP32'ler ile aynı) |
+| Broker adresi | `wss://xxxxxxxx.ala.<bölge>.emqxsl.com:8084/mqtt` (Overview › MQTT Address, düğümlerle aynı dağıtım) |
+| Sensör konu kökü (3 ESP32) | `aeroforge/aeroclass/d101` (yazılımdaki `MQTT_KOK/SINIF_ID`) |
+| Kişi sayımı öneki / Sınıf kimliği | `aeroclass` / `sinif-101` (servisin `.env` dosyasıyla aynı) |
+| Kullanıcı adı / şifre | `aeroclass-uygulama` / şifresi |
 
-**Kaydet ve bağlan**. Adreste yaygın bir hata varsa (yanlış port, `/mqtt` eksik, `wss://` yerine `ws://`) uygulama
-kaydetmeden önce uyarır. Eski APK'larda bu uyarılar yoktur ama aynı alanlara elle yazarak bağlanılabilir.
+**Kaydet ve bağlan**. Adreste yaygın bir hata varsa (yanlış port, `/mqtt` eksik, `wss://` yerine `ws://`, herkese
+açık deneme sunucusu) uygulama kaydetmeden önce uyarır. Web panelinde şifre yalnızca o tarayıcıda saklanır.
 
 ## 5. ESP32 düğümleri (Sol, Orta, Sağ)
 
-Her düğümün kodunda (şifreler `secrets.h` dosyasında; bu dosya depoya **eklenmez**):
+Düğümler arkadaşımızın yazılımını (FW 0.6) çalıştırır. Sunucu adresi, düğüm kullanıcıları, şifreler ve CA
+sertifikası `.ino` dosyalarının içinde hazırdır; bu dosyalar **depoya ve herkese açık bir yere yüklenmez**. Yüklemeden
+önce yalnızca her dosyanın başındaki `WIFI_SSID` / `WIFI_SIFRE` düğümlerin bağlanacağı ağa göre değiştirilir.
+Arduino IDE adımları: [DONANIM.md](DONANIM.md#düğüm-yazılımını-yükleme-arduino-ide). Mesajlar ve uygulamanın
+kullandığı alanlar: [MQTT_SOZLESMESI.md](MQTT_SOZLESMESI.md).
 
-```cpp
-#define MQTT_HOST "xxxxxxxx.ala.<bölge>.emqxsl.com"
-#define MQTT_PORT 8883
-#define MQTT_USER "aeroclass-sol"          // Orta: aeroclass-orta, Sağ: aeroclass-sag
-#define MQTT_PASS "<o kullanıcının şifresi>"
-#define NODE_ID   "sol"                    // başlık adı: sol / orta / sag
-// Yayın:  aeroclass/sinif-101/telemetry/<NODE_ID>   (QoS 0, 10 sn'de bir)
-// LWT:    aeroclass/sinif-101/status/<NODE_ID>      {"online":false}, retained
-```
-
-`MQTT_CA_CERT` bölümüne `emqxsl-ca.crt` dosyasının tamamı (`-----BEGIN CERTIFICATE-----` ve
-`-----END CERTIFICATE-----` satırları dahil) yapıştırılır ve `WiFiClientSecure::setCACert()` ile verilir.
-`PubSubClient` kullanılıyorsa `client.setBufferSize(512)` gerekir (varsayılan 256 bayt, Sol düğümün paketi sığmaz).
-
-ESP32 şifreli bağlantıdan önce saati internetten (NTP) alır; ilk açılışta birkaç saniye beklemesi normaldir. JSON
-biçimi ve alanlar için bkz. [MQTT_SOZLESMESI.md](MQTT_SOZLESMESI.md); kontrol listesi [YOL_HARITASI.md](YOL_HARITASI.md)'de.
+Düğüm şifreli bağlantıdan önce saati internetten (NTP) alır; ilk açılışta birkaç saniye beklemesi normaldir.
 
 **Okul Wi-Fi'si uygun değilse:** Okul ağları çoğunlukla 8883/8084 portlarını ya da "giriş sayfası" (captive portal)
-olan ağlara cihaz bağlanmasını engeller. Bu durumda ESP32'ler ve sınıftaki bilgisayar telefonun **mobil erişim
-noktasına** (hotspot) bağlanır; EMQX Cloud internette olduğu için başka hiçbir ayar değişmez. ESP32 yalnızca
-**2,4 GHz** ağa bağlanır: telefonda hotspot bandını 2,4 GHz (ya da "uyumluluğu artır") yap.
+olan ağlara cihaz bağlanmasını engeller. Bu durumda ESP32'ler ve sınıftaki bilgisayar bir telefonun ya da dizüstü
+bilgisayarın **erişim noktasına** (hotspot) bağlanır; EMQX Cloud internette olduğu için başka hiçbir ayar değişmez.
+ESP32 yalnızca **2,4 GHz** ağa bağlanır: hotspot bandını 2,4 GHz (ya da "uyumluluğu artır") yap.
 
 ## Sorun giderme
 
@@ -160,11 +154,12 @@ noktasına** (hotspot) bağlanır; EMQX Cloud internette olduğu için başka hi
 | `check_mqtt`: Porta ulaşılamadı | Okul/kurum ağı 8883'ü engelliyor | Telefonun mobil veri paylaşımıyla dene; çalışırsa ağ yöneticisinden 8883 ve 8084 için izin iste |
 | `check_mqtt`: Sertifika doğrulanamadı | CA dosyası yok/yanlış ya da bilgisayarın saati yanlış | `MQTT_CA_FILE` yolunu ve Windows saatini kontrol et |
 | Oturum reddedildi (yetkisiz) | Kullanıcı adı/şifre yanlış ya da izin yok | Access Control'deki kullanıcıyı ve şifreyi kontrol et |
-| Uygulama: "Kullanıcı adı veya şifre yanlış" | `app` bilgileri hatalı | Ayarlar → MQTT broker alanlarını düzelt |
-| ESP32 durum kodu `-2`, `TLS hatası: …` | Sertifika eksik/yanlış ya da port yanlış | `MQTT_CA_CERT` tam yapıştırıldı mı, `MQTT_PORT 8883` mü? |
-| ESP32 durum kodu `4` veya `5` | Kullanıcı adı/şifre ya da yetki | `aeroclass-sol/orta/sag` kullanıcısını ve şifresini kontrol et |
-| Düğüm bağlanıyor, kopuyor, yine bağlanıyor | İki cihaz aynı Client ID'yi kullanıyor | Her ESP32'ye farklı Client ID ver |
-| Düğüm "bağlı" ama veri yok | Yetkilendirme kuralı başlığa izin vermiyor ya da paket 256 baytı aşıyor | İzin tablosunu ve `setBufferSize(512)`'yi kontrol et |
+| Uygulama: "Kullanıcı adı veya şifre yanlış" | Uygulama kullanıcısının bilgileri hatalı ya da kullanıcı o dağıtımda yok | Ayarlar › EMQX Cloud bağlantısı alanlarını ve konsoldaki kullanıcıyı kontrol et |
+| Uygulama bağlı, kişi sayısı geliyor ama düğümler "bekleniyor" | Uygulama başka bir dağıtıma bağlı ya da **Sensör konu kökü** farklı | Adresin düğüm yazılımındaki sunucuyla aynı olduğunu ve kökün `aeroforge/aeroclass/d101` olduğunu kontrol et; **Akış** ekranında düğüm mesajları görünmeli |
+| ESP32 Seri Monitör: MQTT `durum 4` / `durum 5` | Kullanıcı adı/şifre ya da yetki | Konsolda `aeroclass-sol/orta/sag` kullanıcısını kontrol et |
+| ESP32 Seri Monitör: Wi-Fi bağlanmıyor | Ağ adı/şifre yanlış ya da ağ 5 GHz | `.ino` içindeki `WIFI_SSID` / `WIFI_SIFRE`'yi ve hotspot bandını (2,4 GHz) kontrol et |
+| Düğüm bağlanıyor, kopuyor, yine bağlanıyor | Aynı yazılım iki karta yüklendi (aynı Client ID) | Her karta kendi dosyasını yükle (Sol, Orta, Sağ) |
+| Düğüm "bağlı" ama veri yok | Yetkilendirme kuralı başlığa izin vermiyor | İzin tablosunu kontrol et ya da düğüm kullanıcılarından kuralı kaldır |
 | Kota hızla doluyor | Gönderim aralığı kısa | ESP32'lerde aralığı 10 sn yap |
 | Her şey birden durdu | Aylık kota doldu (limit 0 olduğu için dağıtım durduruldu) | Konsolda **Usage** sayfasına bak. Yeni ayda **kendiliğinden yeniden başlamaz**; konsoldan elle başlat |
 | Uzun aradan sonra hiçbir şey bağlanmıyor | 30 gün hiç bağlantı olmayan dağıtım otomatik durdurulur | Konsoldan dağıtımı yeniden başlat |

@@ -47,11 +47,11 @@ uygulama, firmware ve kişi sayım servisi bu sözleşmeye göre birbirinden ba�
 
 [KURULUM.md](KURULUM.md) adımlarıyla:
 
-- [ ] Broker'ı çalıştır, simülatörle telefon bağlantısını doğrula
+- [ ] EMQX Cloud'a simülatörle bağlanıp telefon bağlantısını doğrula
 - [ ] LM2596'yı 5 V'a ayarla, devreyi sırayla kur
-- [ ] `config.h` doldur, firmware'i yükle, seri monitörde tüm sensörleri gör
+- [ ] Düğüm yazılımında Wi-Fi ayarını yap, üç karta yükle, Seri Monitör'de tüm sensörleri gör
 - [ ] Tapo kamera hesabını aç, kişi sayım servisini çalıştır
-- [ ] Uygulamada Canlı moda geç, Akış ekranında iki düğümün de yeşil olduğunu gör
+- [ ] Uygulamada Canlı moda geç, Sol/Orta/Sağ ve kişi sayımının çevrimiçi olduğunu gör
 - [ ] MQ-135 ve mikrofon kalibrasyonu
 
 ### Aşama 6 — Test ve düzeltme (en son)

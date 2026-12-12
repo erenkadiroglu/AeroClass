@@ -1,17 +1,21 @@
 # Donanım ve bağlantı rehberi
 
-> **Güncel kapsam (1.4.0): üç düğüm.** Sensörler sınıfa yayılmış **üç ESP32** üzerindedir (Sol, Orta, Sağ). Her
-> düğüm EMQX Cloud'a kendi kullanıcısıyla TLS üzerinden bağlanır ve yalnızca kendi ölçümlerini gönderir. **Kapı
+> **Güncel kapsam (1.5.0): üç düğüm, yazılım FW 0.6.** Sensörler sınıfa yayılmış **üç ESP32** üzerindedir (Sol, Orta,
+> Sağ). Her düğüm EMQX Cloud'a kendi kullanıcısıyla TLS üzerinden bağlanır ve yalnızca kendi ölçümlerini gönderir.
+> Düğüm yazılımı (`aeroclass_sol/orta/sag.ino`) arkadaşımızın paketindedir; içinde gerçek şifreler olduğu için depoya
+> eklenmez. Depodaki `firmware/esp32-sensor-node` ilk tek düğümlü tasarımdır ve artık kullanılmaz. **Kapı
 > sensörü yoktur. Fan şu an kullanılmıyor**; uygun bir fan bulunursa Orta düğüme geri eklenecek. Aşağıdaki
 > "Malzeme listesi" ve "Pin haritası" bölümleri ilk (tek düğümlü) tasarımdandır, yalnızca bilgi içindir.
 
-## Üç düğümlü kurulum (1.4.0)
+## Üç düğümlü kurulum (1.5.0)
 
 | Düğüm | Yeri | Sensörler | Ölçtüğü | MQTT kullanıcısı / başlık |
 | --- | --- | --- | --- | --- |
-| **Sol** (`sol-01`) | Pencere duvarı | BH1750, DS18B20, MC-38 ×2, INMP441, MQ-135 | Işık, **Isı** (sınıf içi termometre), Pencere 1–2, ses, hava kalitesi | `aeroclass-sol` · `telemetry/sol` |
-| **Orta** | Tavan kliması yanı | DHT11, DS18B20 | Sıcaklık, nem, **Menfez** (DS18B20 klima kanalının içinde) | `aeroclass-orta` · `telemetry/orta` |
-| **Sağ** | Karşı duvar | BH1750, DHT11, INMP441, MQ-135 | Işık, sıcaklık, nem, ses, hava kalitesi | `aeroclass-sag` · `telemetry/sag` |
+| **Sol** (`sol-01`) | Pencere duvarı | BH1750, DS18B20, MC-38 ×2, INMP441, MQ-135 | Işık, **Isı** (sınıf içi termometre), Pencere 1–2, ses, hava kalitesi | `aeroclass-sol` · `…/sol-01/telemetri` |
+| **Orta** (`orta-01`) | Tavan kliması yanı | DHT11, DS18B20 | Sıcaklık, nem, **Menfez** (DS18B20 klima kanalının içinde) | `aeroclass-orta` · `…/orta-01/telemetri` |
+| **Sağ** (`sag-01`) | Karşı duvar | BH1750, DHT11, INMP441, MQ-135 | Işık, sıcaklık, nem, ses, hava kalitesi | `aeroclass-sag` · `…/sag-01/telemetri` |
+
+Başlıkların kökü `aeroforge/aeroclass/d101/`; mesajların ayrıntısı: [MQTT_SOZLESMESI.md](MQTT_SOZLESMESI.md).
 
 Montaj sırası (arkadaşımızın montaj rehberine göre): Orta → Sağ → Sol. Her düğüm USB şarj aletiyle (5 V, ≥ 2 A)
 beslenir.
@@ -26,12 +30,25 @@ beslenir.
 | INMP441 (I²S) | SCK / WS / SD | D26 / D25 / D33 |
 | MQ-135 | AO → 10 kΩ + 22 kΩ gerilim bölücü | D34 (yalnızca giriş, ADC1) |
 
-Orta ve Sağ düğümler aynı pin düzenini kullanır (Sağ'da MQ-135 yine D34'te). DHT11 ve Orta'daki DS18B20'nin pinleri
-montaj rehberindeki ilgili sekmelerde yazar. Menfez sensörü (su geçirmez DS18B20) kablosuyla klima kanalının içine,
+Orta ve Sağ düğümler aynı pin düzenini kullanır (Sağ'da MQ-135 yine D34'te). **DHT11 DATA: D27** (FW 0.6).
+Orta'daki DS18B20'nin pini montaj rehberindeki ilgili sekmede yazar. Menfez sensörü (su geçirmez DS18B20) kablosuyla klima kanalının içine,
 hava akışına gelecek şekilde yerleştirilir; ucun metal kısmı kanal yüzeyine değmemelidir.
 
 **Ağ:** ESP32 yalnızca 2,4 GHz Wi-Fi'ye bağlanır. Okul ağı 8883 portunu engellerse ya da giriş sayfası (captive
-portal) istiyorsa düğümler telefonun hotspot'una bağlanır; EMQX Cloud internette olduğundan başka ayar gerekmez.
+portal) istiyorsa düğümler bir telefonun ya da dizüstü bilgisayarın hotspot'una bağlanır (Windows Mobil Etkin Nokta:
+bant **2,4 GHz** seçilmeli). EMQX Cloud internette olduğundan başka ayar gerekmez.
+
+## Düğüm yazılımını yükleme (Arduino IDE)
+
+1. Arduino IDE 2 › Kart Yöneticisi › **esp32 by Espressif** kurulur; kart: **ESP32 Dev Module**.
+2. Kütüphane Yöneticisi'nden: PubSubClient, ArduinoJson (7.x), DHT sensor library + Adafruit Unified Sensor,
+   OneWire, DallasTemperature, BH1750 (Christopher Laws).
+3. Her `.ino` dosyasının başındaki `WIFI_SSID` / `WIFI_SIFRE` düğümlerin bağlanacağı ağa göre düzenlenir. EMQX adresi ve
+   düğüm şifreleri dosyada hazırdır. **Bu dosyalar GitHub'a ya da herkese açık bir yere yüklenmez.**
+4. Her dosya kendi kartına yüklenir (`aeroclass_sol` → Sol kartı …). Seri Monitör 115200 baud'da Wi-Fi ve MQTT
+   bağlantısının kurulduğunu yazar; uygulamada **Sistem › Sensör düğümleri** listesinde düğüm "Çevrimiçi" görünür.
+5. MQ-135 ilk açılışta ~3 dk ısınır; bu sürede CO₂ "ısınıyor" görünür. Uygulama "kalibre edilmeli" derse düğüm temiz
+   dış havaya yakınken Seri Monitör'den `kalibre` yazılır.
 
 ## Malzeme listesi
 
@@ -153,16 +170,19 @@ Tüm GND'ler ortak (adaptör, LM2596, ESP32, fan, sensörler)
 
 ## Kalibrasyon
 
+Düğüm yazılımı (FW 0.6) Seri Monitör'den (115200 baud) komut alır; `yardim` tüm komutları listeler.
+
 **MQ-135**
 
 1. Yeni sensörü ilk kullanımdan önce 24–48 saat enerjili bırakın (üretici ön ısıtma önerisi).
-2. Her açılışta yaklaşık 3 dakika ısınır; bu sürede telemetride `"warmup": true` gönderilir ve uygulama CO₂'yi
-   değerlendirmeye almaz.
-3. Temiz havada (pencere açık, boş oda) 10 dakika çalıştırın. Seri monitörde her dakika yazılan
-   `R0 önerisi` değerini `config.h` içindeki `MQ135_R0_KOHM` alanına yazıp yeniden yükleyin.
-4. Modül üzerindeki yük direncini (`102` = 1 kΩ, `103` = 10 kΩ) `MQ135_RLOAD_KOHM` alanına girin.
+2. Her açılışta yaklaşık 3 dakika ısınır; bu sürede telemetride `hava.eco2_ppm` `null` gelir ve uygulama CO₂ için
+   "sensör ısınıyor" gösterir.
+3. Yazılım kendini otomatik kalibre eder (gördüğü en temiz hava 420 ppm kabul edilir). Elle kalibrasyon için düğüm
+   temiz dış havaya yakınken (pencere önü, boş oda) Seri Monitör'e `kalibre` yazın. Değer düğümde kalıcı saklanır.
+4. Uygulama "Hava kalitesi sensörü kalibre edilmeli" derse 3. adımı tekrarlayın.
 
 **INMP441**
 
-Telefonda bir ses ölçer uygulamasıyla aynı noktada karşılaştırın; farkı `MIC_CALIBRATION_DB` alanına yazın.
-Ölçüm A-ağırlıklı değildir; sınıf içi karşılaştırma için yeterlidir.
+Telefonda bir ses ölçer uygulamasıyla aynı noktada ölçüp Seri Monitör'e `seskal <dB>` yazın (ör. `seskal 52`).
+`seskal` tek başına o anki ortamı 46 dB kabul eder; `seskal sifirla` kalibrasyonu siler. Ölçüm sınıf içi
+karşılaştırma için yeterlidir.

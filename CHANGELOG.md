@@ -2,6 +2,42 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.5.0] — 2026-12-12
+
+Sensör düğümlerinin gerçek yazılımına (FW 0.6) uyum. Kişi sayımı ve kamera tarafı değişmedi.
+
+### Değişti
+
+- **Veri sözleşmesi v3:** Uygulama ve web paneli üç ESP32'nin yazılımının kendi şemasını okur:
+  `aeroforge/aeroclass/d101/{sol-01,orta-01,sag-01}/{telemetri,durum,saglik,olay,ozet}`. Türkçe ve iç içe alanlar
+  (`ic.sicaklik_c`, `hava.eco2_ppm`, `pencere_1_acik` …) uygulamanın veri modeline çevrilir; `null` "ölçüm yok"
+  demektir, bozuk bir alan mesajın geri kalanını geçersiz kılmaz. Saat ayarsız (`ts: 0`) ve bağlantısız (`rssi: 0`)
+  değerler yok sayılır.
+- **Yalnızca EMQX Cloud:** Ayarlar'daki HiveMQ ve yerel Mosquitto hazır ayarları kaldırıldı; bölüm adı "EMQX Cloud
+  bağlantısı". Varsayılan adres bir şablondur (`wss://ADRES:8084/mqtt`). Eski ayarda herkese açık bir deneme sunucusu
+  kayıtlıysa uygulama simülasyona döner ve EMQX adresinin yazılmasını ister.
+- Yeni ayar: **Sensör konu kökü** (varsayılan `aeroforge/aeroclass/d101`). Kişi sayımı öneki ve sınıf kimliği ayrı
+  kalır.
+- Simülasyon ve komut satırı simülatörü (`npm run simulate`) yazılımla aynı biçimde yayın yapar; simülatörde
+  `--url` zorunlu, `--root` ile ayrı bir kök seçilebilir.
+
+### Eklendi
+
+- **Sensör arızası:** Yazılımın sağlık tablosu (`saglik`) ve arıza listesi düğüm listesinde ("Arıza: BH1750 ışık
+  (bulunamadı)") ve "Sol düğümde sensör arızası" önerisinde gösterilir.
+- **MQ-135 kalibrasyonu:** Yazılım kalibrasyon isterse "Hava kalitesi sensörü kalibre edilmeli" önerisi (Seri
+  Monitör'den `kalibre` komutu).
+- Ölçüm satırlarında **hissedilen sıcaklık**, **ses etkinliği** (sessiz / ders işleniyor / hareketli) ve CO₂ için
+  ısınma/kalibrasyon durumu; pencere çipinde Orta düğümün **havalandırma önerisi**.
+- Düğüm listesinde yazılım sürümü ve yedek (yerel) broker'a bağlı düğüm bilgisi.
+- Veri akışında **Olay / özet** kanalı (`olay`, `ozet` mesajları).
+- Simülasyon senaryosu **Sensör arızası** (Sol BH1750 bulunamadı).
+
+### Kaldırıldı
+
+- Sözleşme v2 sensör başlıkları (`aeroclass/sinif-101/telemetry/<düğüm>`, `status/<düğüm>`) ve v1 tek düğüm
+  (`telemetry`, `status/esp32`). Depodaki `firmware/esp32-sensor-node` artık kullanılmıyor.
+
 ## [1.4.0] — 2026-12-11
 
 ### Eklendi

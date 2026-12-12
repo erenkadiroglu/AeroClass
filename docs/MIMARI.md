@@ -8,7 +8,7 @@ flowchart TB
     ESP[ESP32 sensör düğümü<br/>C++ / Arduino / PlatformIO]
     VIS[Kişi sayım servisi<br/>Python / YOLO / OpenCV]
   end
-  BRK[(MQTT broker<br/>EMQX Cloud veya Mosquitto)]
+  BRK[(MQTT broker<br/>EMQX Cloud)]
   subgraph Ortak[Ortak katmanlar — mobile/src]
     DS[Veri kaynağı<br/>MQTT veya Simülasyon]
     PIPE[Veri hattı<br/>services/pipeline.ts]
@@ -18,7 +18,7 @@ flowchart TB
   end
   MOB[Mobil uygulama<br/>React Native / Expo]
   WEB[Web paneli<br/>React / Vite]
-  ESP -- telemetry, status --> BRK
+  ESP -- telemetri, durum, saglik --> BRK
   VIS -- occupancy, status --> BRK
   BRK <--> DS
   DS --> PIPE --> PARSE --> STORE
@@ -121,12 +121,13 @@ Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kıs
 
 ### Sensör kapsamı
 
-Üç düğüm (sözleşme v2): **Sol** — ışık (BH1750), ısı (DS18B20, sınıf içi termometre), iki pencere (MC-38 ×2), ses
+Üç düğüm (yazılım FW 0.6, sözleşme v3): **Sol** — ışık (BH1750), ısı (DS18B20, sınıf içi termometre), iki pencere (MC-38 ×2), ses
 (INMP441), hava kalitesi (MQ-135); **Orta** — sıcaklık ve nem (DHT11), menfez (DS18B20, tavan kliması kanalı);
 **Sağ** — ışık, sıcaklık ve nem, ses, hava kalitesi. Uygulama ve panel düğümleri birleştirir (ortalama ya da en kötü
 değer; bkz. [MQTT_SOZLESMESI.md](MQTT_SOZLESMESI.md)). Menfez − ısı farkından klimanın durumu çıkarılır; öneriler
-pencerelere ve klimaya göre verilir. Kapı sensörü yok, fan şimdilik yok. Eski alanlar (`door`, `fan`, `outTemp`) ve
-tek düğümlü v1 paketleri reddedilmez.
+pencerelere ve klimaya göre verilir. Kapı sensörü yok, fan şimdilik yok. Düğüm yazılımının kendi şeması
+(`aeroforge/aeroclass/d101/<düğüm>/telemetri`) `domain/firmware.ts` içinde uygulamanın veri modeline çevrilir;
+yazılımın sensör sağlık tablosu ve arıza listesi düğüm listesinde ve önerilerde gösterilir.
 
 ### Görsel dil
 
@@ -146,7 +147,7 @@ Hareket azaltma (reduce motion) ayarı açık cihazlarda animasyonlar durur.
 | Doğrulama | zod 4 |
 | MQTT istemcisi | mqtt.js 5 (WebSocket) |
 | Grafikler | react-native-svg / SVG ile özel çizim (ek grafik kütüphanesi yok) |
-| Firmware | ESP32 Arduino çekirdeği, PlatformIO, PubSubClient, ArduinoJson 7 |
+| Düğüm yazılımı | ESP32 Arduino çekirdeği (Arduino IDE), PubSubClient, ArduinoJson 7 |
 | Kişi sayımı | Python, Ultralytics YOLO11n, OpenCV, paho-mqtt 2 |
-| Broker | EMQX Cloud Serverless (TLS, kimlik doğrulama) / Eclipse Mosquitto 2 (yerel) |
+| Broker | EMQX Cloud Serverless (TLS, kimlik doğrulama) |
 | CI/CD | GitHub Actions: tip denetimi, testler, web derleme, firmware derleme, APK üretimi |

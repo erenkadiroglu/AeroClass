@@ -1,9 +1,44 @@
-# Yol haritası: üç sensör düğümü, EMQX Cloud ve 1.4.0
+# Yol haritası: üç sensör düğümü, EMQX Cloud, 1.4.0 ve 1.5.0
 
 Bu belge, arkadaşımızın montaj rehberindeki **üç ESP32 düğümünü** (Sol, Orta, Sağ) mobil uygulama ve web paneline
-bağlamak için yapılacak işleri, alınan kararları ve kabul ölçütlerini toplar. Hedef sürüm: **1.4.0** (mobil ve web).
+bağlamak için yapılan işleri, alınan kararları ve kabul ölçütlerini toplar. 1.4.0 üç düğümü uygulamaya ekledi;
+1.5.0 uygulamayı düğümlerin gerçek yazılımına (FW 0.6) bağladı.
 
-## 1. Alınan kararlar
+## 1.5.0: Düğüm yazılımına (FW 0.6) uyum
+
+Düğümlerin yazılımı hazır geldiğinde şemasının 1.4.0'daki sözleşme v2'den tamamen farklı olduğu görüldü (başka konu
+kökü, Türkçe ve iç içe alanlar, `null` = ölçüm yok, ayrı `saglik` başlığı). Uygulama bu hâliyle düğümlerden hiçbir
+veri göstermeyecekti.
+
+| # | Karar | Gerekçe |
+| --- | --- | --- |
+| 1 | Yazılıma dokunulmaz, **uygulama yazılımın şemasını okur** (`domain/firmware.ts`) | Yazılım test edilmiş ve sahada; tek tarafta değişiklik daha az risk |
+| 2 | Sensör başlıkları `aeroforge/aeroclass/d101/<düğüm>/…`; kök Ayarlar'dan değişebilir | Yazılımdaki `MQTT_KOK/SINIF_ID` ile aynı |
+| 3 | Kişi sayımı başlıkları (`aeroclass/sinif-101/…`, `v` = 2) değişmez | Kamera servisi sahada çalışıyor |
+| 4 | v2 sensör başlıkları ve v1 tek düğüm kaldırılır | Hiçbir cihaz göndermiyor; iki şemayı birden taşımak hata kaynağı |
+| 5 | Uygulamada yalnızca **EMQX Cloud**; HiveMQ ve diğer herkese açık deneme sunucuları ile yerel Mosquitto hazır ayarı kaldırılır | Düğümler yalnızca EMQX'e bağlanır; açık sunucularda veriyi herkes okur |
+| 6 | Yazılımın sağlık tablosu, arıza listesi, kalibrasyon uyarısı, hissedilen sıcaklık, ses etkinliği ve havalandırma önerisi ekranlarda gösterilir | Yazılım bunları zaten hesaplıyor; sahada arıza bulmayı hızlandırır |
+| 7 | Yazılım paketi depoya eklenmez | İçinde gerçek Wi-Fi ve EMQX şifreleri var; depo herkese açık |
+
+| İş | Çıktı | Kabul ölçütü |
+| --- | --- | --- |
+| Şema çevirici | `firmware.ts`: konu çözümleme, telemetri/durum/sağlık ayrıştırma | Yazılım belgesindeki örnek mesajlarla birim testleri; bozuk alan yalnızca kendisi atılır |
+| Veri hattı | `<kök>/#` aboneliği, olay/özet için yeni akış kanalı, LWT'de sağlık bilgisinin korunması | Veri hattı testleri |
+| Simülasyon | Uygulama içi ve komut satırı simülatörü FW 0.6 biçiminde yayın yapar; "Sensör arızası" senaryosu | Yerel broker'da uçtan uca deneme: tüm başlıklar ve biçim yazılımla aynı |
+| Ayarlar (mobil + web) | EMQX Cloud bağlantısı, sensör konu kökü alanı, eski açık sunucu ayarının taşınması | Ayar testleri; eski HiveMQ ayarı simülasyona döner |
+| Ekranlar | Düğüm listesinde arıza ve FW; öneriler; ölçüm satırlarında ek bilgi | Değerlendirme testleri |
+| Belgeler | MQTT sözleşmesi v3, EMQX kullanıcı/izin tablosu, kurulum, donanım (Arduino IDE adımları) | |
+
+Yapılacaklar (donanımla):
+
+- [ ] Düğüm `.ino` dosyalarında `WIFI_SSID` / `WIFI_SIFRE` kullanılacak ağa göre düzenlenip üç karta yüklenir.
+- [ ] Uygulamanın ve kişi sayım servisinin broker adresi düğüm yazılımındaki EMQX dağıtımıyla aynı yapılır; o
+      dağıtımda uygulama kullanıcısı (`aeroclass-uygulama`) yoksa açılır.
+- [ ] Uygulamada üç düğüm "Çevrimiçi", **Akış** ekranında `…/telemetri` mesajları "geçerli" görünür.
+- [ ] Yazılım kişi sayısını `…/sinif/doluluk` başlığından bekliyor (Orta düğümün havalandırma önerisi için); kişi
+      sayım servisinin bu başlığa da yayın yapması ayrı bir iş olarak değerlendirilecek.
+
+## 1. Alınan kararlar (1.4.0)
 
 | # | Konu | Karar |
 | --- | --- | --- |
@@ -49,31 +84,12 @@ düğüm hesaba katılmaz, diğerleriyle devam edilir):
 
 Kural yalnızca alan adına bakar; bir sensör başka düğüme taşınırsa uygulamada değişiklik gerekmez.
 
-## 3. Veri sözleşmesi v2 (özet)
+## 3. Veri sözleşmesi
 
-Ayrıntı: [MQTT_SOZLESMESI.md](MQTT_SOZLESMESI.md). Kök: `aeroclass/sinif-101/`.
+1.4.0'da tasarlanan sözleşme v2 (`aeroclass/sinif-101/telemetry/<düğüm>`) 1.5.0'da düğüm yazılımının kendi şemasıyla
+değiştirildi. Güncel hâli: [MQTT_SOZLESMESI.md](MQTT_SOZLESMESI.md) (v3).
 
-| Başlık | Yayımlayan | QoS | Retain |
-| --- | --- | --- | --- |
-| `telemetry/sol`, `telemetry/orta`, `telemetry/sag` | İlgili ESP32 | 0 | Hayır |
-| `status/sol`, `status/orta`, `status/sag` | İlgili ESP32 (+ LWT) | 1 | **Evet** |
-| `occupancy`, `status/vision`, `cmd/vision` | Değişmedi | | |
-
-Her düğüm yalnızca kendi sensörlerini gönderir, 10 sn'de bir (pencere değişince hemen):
-
-```json
-// telemetry/sol
-{ "v": 2, "node": "sol", "lux": 412, "roomTemp": 22.8, "windows": [false, true], "noise": 48.2, "noisePeak": 61, "co2": 640, "warmup": false, "rssi": -61, "uptime": 3600 }
-// telemetry/orta
-{ "v": 2, "node": "orta", "temp": 23.0, "hum": 41, "ductTemp": 31.5, "rssi": -58, "uptime": 3600 }
-// telemetry/sag
-{ "v": 2, "node": "sag", "lux": 388, "temp": 22.6, "hum": 42, "noise": 46.0, "noisePeak": 58, "co2": 610, "warmup": false, "rssi": -64, "uptime": 3600 }
-```
-
-Geriye uyum: eski tek başlık `telemetry` ve `status/esp32` çalışmaya devam eder ("ESP32" adlı tek düğüm olarak).
-Düğüm adı başlıktan okunur; başlıkta yoksa `node` ya da `device` alanından (`sol-01`, `aeroclass-sag` gibi) çıkarılır.
-
-## 4. İş paketleri
+## 4. İş paketleri (1.4.0)
 
 | İP | İş | Çıktı | Kabul ölçütü |
 | --- | --- | --- | --- |
@@ -86,33 +102,17 @@ Düğüm adı başlıktan okunur; başlıkta yoksa `node` ya da `device` alanın
 | 7 | Klima analizi | Menfez ile ısı farkından klima durumu: ısıtıyor / soğutuyor / kapalı; öneriler (klima açıkken pencere açık, boş sınıfta klima, sınıf sıcakken ısıtma sürüyor) | Değerlendirme testleri |
 | 8 | Belgeler ve teslim | MQTT sözleşmesi v2, EMQX yetki tablosu, DONANIM pin tabloları, düğüm entegrasyon notu; testler, PR, APK | `typecheck`, tüm testler ve web derlemesi geçer; APK derlenir |
 
-## 5. ESP32 tarafı için kontrol listesi (arkadaşımız)
+## 5. Düğüm yazılımı
 
-1. Kullanıcı adları tam olarak `aeroclass-sol`, `aeroclass-orta`, `aeroclass-sag` (Türkçe karakter yok).
-2. Bağlantı: `<Address>:8883`, TLS, konsoldaki CA sertifikası, **kullanıcı adı/şifre** (Access Control → Authentication).
-   EMQX'in **API anahtarı** yönetim (REST) içindir; cihaz bağlantısında kullanılmaz.
-3. **Client ID her düğümde farklı** olmalı (örn. `aeroclass-sol-<MAC>`). Aynı Client ID ile bağlanan düğümler
-   birbirini sürekli düşürür.
-4. Başlıklar ve JSON §3'teki gibi. Alan adları büyük/küçük harfe duyarlıdır.
-5. `status/<düğüm>`: bağlanınca `{"online":true,"fw":"…"}` retained; LWT olarak `{"online":false}` retained.
-6. Gönderim aralığı **10 sn**; pencere kontağı değişince hemen. (2 sn aralık EMQX ücretsiz kotasını aşar.)
-7. PubSubClient kullanılıyorsa `setBufferSize(512)` veya üstü; aksi halde uzun JSON sessizce gönderilmez.
-8. TLS öncesi NTP ile saat ayarı (`configTime`); `ts` alanı isteğe bağlıdır.
-9. Fan kodu kapalı; `cmd/fan` dinlenmez.
-10. Şifreler kod dosyasında değil ayrı bir `secrets.h` dosyasında; bu dosya paylaşılmaz, repoya girmez.
+Düğümler arkadaşımızın yazılımını (FW 0.6) çalıştırır; başlıklar, JSON, LWT, NTP, 10 sn aralık ve sensör sağlık
+denetimi yazılımda hazırdır. Yükleme adımları: [DONANIM.md](DONANIM.md#düğüm-yazılımını-yükleme-arduino-ide).
 
-Doğrulama: EMQX konsolu → **Monitor → Clients** ekranında üç düğüm bağlı görünmeli; uygulamada **Akış** ekranında
-`telemetry/sol` gibi başlıklar "geçerli" olarak işaretlenmeli.
+Doğrulama: EMQX konsolu › **Monitor › Clients** ekranında üç düğüm bağlı görünmeli; uygulamada **Akış** ekranında
+`aeroforge/aeroclass/d101/sol-01/telemetri` gibi başlıklar "geçerli" olarak işaretlenmeli.
 
-## 6. EMQX yetkilendirme (her şey çalıştıktan sonra)
+## 6. EMQX yetkilendirme
 
-| Kullanıcı | Yayımlayabilir | Abone olabilir |
-| --- | --- | --- |
-| `aeroclass-sol` / `-orta` / `-sag` | `aeroclass/sinif-101/telemetry/<kendi>`, `aeroclass/sinif-101/status/<kendi>` | — |
-| `vision` | `aeroclass/sinif-101/occupancy`, `aeroclass/sinif-101/status/vision` | `aeroclass/sinif-101/cmd/vision` |
-| `app` (mobil ve web) | `aeroclass/sinif-101/cmd/vision` | `aeroclass/sinif-101/#` |
-
-Son kural: tüm kullanıcılar için `#` → **deny**. `esp32` kullanıcısı geçiş bitene kadar (simülatör için) kalabilir.
+Kullanıcılar ve izin tablosu: [EMQX_CLOUD.md](EMQX_CLOUD.md#2-kullanıcılar-her-cihaza-ayrı).
 
 ## 7. Riskler ve önlemler
 

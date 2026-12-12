@@ -77,9 +77,9 @@ Bileşenler yalnızca [MQTT veri sözleşmesi](docs/MQTT_SOZLESMESI.md) üzerind
 | --- | --- |
 | [`mobile/`](mobile) | Mobil uygulama — React Native, Expo, TypeScript |
 | [`web/`](web) | Web paneli (öğretmen bilgisayarı, projeksiyon) — React, Vite; `mobile/src` katmanlarını paylaşır |
-| [`firmware/esp32-sensor-node/`](firmware/esp32-sensor-node) | ESP32 firmware — PlatformIO, Arduino (ilk tasarım; bkz. not) |
+| [`firmware/esp32-sensor-node/`](firmware/esp32-sensor-node) | İlk tek düğümlü ESP32 tasarımı (artık kullanılmıyor; bkz. not) |
 | [`vision/`](vision) | Kişi sayım servisi — Python, YOLO, OpenCV |
-| [`infra/mosquitto/`](infra/mosquitto) | Yerel MQTT broker (Docker) |
+| [`infra/mosquitto/`](infra/mosquitto) | Yerel MQTT broker (Docker; yalnızca geliştirme denemeleri için) |
 | [`docs/`](docs) | Plan, mimari, donanım, kurulum, sunum ve test dokümanları |
 
 ## Hızlı başlangıç
@@ -111,20 +111,23 @@ Mobil uygulamanın masaüstü karşılığı ve projeksiyon için sınıf ekran�
 
 ### Donanımsız canlı mod denemesi
 
+Simülatör üç düğümü (FW 0.6 şemasıyla) ve kamerayı taklit ederek EMQX Cloud'a gerçek mesajlar yayımlar.
+Gerçek düğümlerle karışmaması için ayrı bir kök kullanın:
+
 ```bash
-docker compose -f infra/mosquitto/docker-compose.yml up -d
-cd mobile && npm run simulate -- --url mqtt://localhost:1883
+cd mobile && npm run simulate -- --url mqtts://<adres>.emqxsl.com:8883 --username <kullanıcı> --password <şifre> --root aeroforge/aeroclass/deneme
 ```
 
-Uygulamada **Ayarlar → MQTT broker** adresini `ws://<bilgisayar-IP>:9001` yapıp **Kaydet ve bağlan**'a dokunun.
+Uygulamada **Ayarlar › EMQX Cloud bağlantısı** bölümüne adresi ve hesabı yazın, **Sensör konu kökü**nü
+`aeroforge/aeroclass/deneme` yapıp **Kaydet ve bağlan**'a dokunun.
 
 ### Donanımla çalıştırma
 
 Adım adım rehber: [docs/KURULUM.md](docs/KURULUM.md) · Bağlantı şeması: [docs/DONANIM.md](docs/DONANIM.md)
 
-> **Not:** Güncel sensör düğümünde kapı sensörü ve fan yoktur. Repodaki `firmware/` ve DONANIM.md ilk tasarıma
-> göredir ve bu iki parçayı hâlâ içerir. Uygulama ve web paneli `door` / `fan` alanlarını yok saydığı için eski
-> firmware ile de sorunsuz çalışır; firmware'in sadeleştirilmesi ayrı bir iş olarak bekliyor.
+> **Not:** Üç düğüm arkadaşımızın yazılımını (FW 0.6, Arduino IDE) çalıştırır. Yazılım paketinde gerçek Wi-Fi ve EMQX
+> şifreleri olduğu için depoya eklenmez; uygulama onun MQTT şemasını okur ([MQTT_SOZLESMESI.md](docs/MQTT_SOZLESMESI.md)).
+> Depodaki `firmware/esp32-sensor-node` ilk tek düğümlü tasarımdır; uygulama artık onun mesajlarını okumaz.
 
 ## APK üretimi
 
@@ -152,7 +155,7 @@ Alternatif: Expo hesabıyla `npx eas-cli build -p android --profile preview`.
 ## Teknolojiler
 
 React Native 0.88 · Expo SDK 58 · React 19 · Vite · TypeScript · Expo Router · zustand · zod · mqtt.js · react-native-svg ·
-ESP32 (Arduino, PlatformIO) · Python · Ultralytics YOLO11 · OpenCV · EMQX Cloud · Eclipse Mosquitto · GitHub Actions
+ESP32 (Arduino) · Python · Ultralytics YOLO11 · OpenCV · EMQX Cloud · Eclipse Mosquitto · GitHub Actions
 
 ## Lisans
 

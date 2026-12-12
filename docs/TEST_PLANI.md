@@ -39,15 +39,18 @@ npm test
 
 ## 3. Uygulama (canlı mod, simülatörle)
 
-`npm run simulate -- --url mqtt://localhost:1883` çalışırken:
+`npm run simulate -- --url mqtts://<adres>.emqxsl.com:8883 --username … --password … --root aeroforge/aeroclass/deneme`
+çalışırken (uygulamada **Sensör konu kökü** aynı değerde):
 
-- [ ] `ws://<IP>:9001` ile bağlantı; rozet "Canlı"
+- [ ] EMQX adresiyle bağlantı; rozet "Canlı", Sol/Orta/Sağ "Çevrimiçi"
 - [ ] Simülatör kapatılınca (Ctrl+C) Akış'ta düğümler kırmızıya dönüyor (LWT)
 - [ ] Simülatör zorla öldürülünce (`kill -9`) 30 sn içinde "Sensörlerden veri gelmiyor" uyarısı
 - [ ] Broker kapatılıp açılınca uygulama kendiliğinden yeniden bağlanıyor
 - [ ] Yanlış broker adresinde anlaşılır hata mesajı
 - [ ] `mosquitto_pub` ile bozuk JSON gönderilince Akış'ta "Şemaya uymuyor", uygulama çökmüyor
-- [ ] EMQX Cloud (`wss://<adres>:8084/mqtt`, kullanıcı adı + şifre) ile mobil veri üzerinden bağlantı
+- [ ] Mobil veri üzerinden de bağlantı kuruluyor
+- [ ] `--scenario sensor-fault` ile Sol düğümde "Arıza: BH1750 ışık (bulunamadı)" ve öneri görünüyor
+- [ ] Eski sürümde HiveMQ adresi kayıtlıyken güncelleme sonrası uygulama simülasyonda açılıyor, Ayarlar'da EMQX şablonu duruyor
 
 ## 3a. Web paneli
 

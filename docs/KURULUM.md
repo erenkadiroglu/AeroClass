@@ -5,88 +5,57 @@ Her adımın sonunda neyin görülmesi gerektiği yazılıdır; bir adım tamaml
 
 ## 0. Ön koşullar
 
-- Dizüstü bilgisayar (Windows, macOS veya Linux), Python 3.10+, Node.js 22+, VS Code + PlatformIO eklentisi
-- 2,4 GHz Wi-Fi ağı (telefon hotspot'u en kolayıdır). **Telefon, bilgisayar, ESP32 ve kamera aynı ağda olmalı.**
+- Dizüstü bilgisayar (Windows, macOS veya Linux), Python 3.10+, Node.js 22+, Arduino IDE 2
+- 2,4 GHz Wi-Fi ağı (telefonun ya da bilgisayarın hotspot'u en kolayıdır). Kamera ve sınıftaki bilgisayar aynı ağda
+  olmalı; ESP32'ler ve telefon internete çıkabildiği sürece başka ağda da olabilir (EMQX Cloud internettedir).
 - Telefona AeroClass APK'sı kurulu ([Sürümler](https://github.com/erenkadiroglu/AeroClass/releases) sayfasından)
+- Düğüm yazılımı paketi (`aeroclass_sol/orta/sag.ino`, FW 0.6): arkadaşımızdan alınır, içinde gerçek şifreler
+  olduğu için **depoya eklenmez**.
 
-## 1. MQTT broker
+## 1. MQTT broker: EMQX Cloud
 
-Üç seçenek var:
+Bütün parçalar **aynı EMQX Cloud dağıtımına** bağlanır: düğümler TLS 8883, kişi sayım servisi TLS 8883, mobil
+uygulama ve web paneli WebSocket TLS 8084. Kurulum, kullanıcılar ve izinler: [EMQX_CLOUD.md](EMQX_CLOUD.md).
 
-| | EMQX Cloud (önerilen) | Yerel Mosquitto | HiveMQ herkese açık broker |
-| --- | --- | --- | --- |
-| İnternet | Gerekir | Gerekmez | Gerekir |
-| Erişim | Her yerden | Aynı Wi-Fi | Her yerden |
-| Güvenlik | TLS + kullanıcı/şifre | Yerel ağ | Yok, herkes okur; **yalnızca deneme** |
-| Kurulum | Ücretsiz hesap, bkz. [EMQX_CLOUD.md](EMQX_CLOUD.md) | Docker veya Mosquitto kurulumu | Yok |
-| Uygulamadaki adres | `wss://<adres>.emqxsl.com:8084/mqtt` | `ws://<bilgisayar-IP>:9001` | `wss://broker.hivemq.com:8884/mqtt` |
-| ESP32 / servis adresi | `<adres>.emqxsl.com`, port 8883 (TLS) | `<bilgisayar-IP>`, port 1883 | `broker.hivemq.com`, port 1883 |
+Herkese açık deneme sunucuları (HiveMQ vb.) uygulamadan kaldırıldı: şifresizdir, herkes mesajları okuyabilir ve
+sensör düğümleri bunlara bağlanmaz.
 
-Herkese açık broker'ların kullanım şartları üretim ortamında kullanımı yasaklar; yalnızca hızlı deneme içindir.
-
-EMQX Cloud kurulumu: [EMQX_CLOUD.md](EMQX_CLOUD.md). Broker bağlantısını denemek için (her üç seçenekte de):
-`cd vision` ve `python -m tools.check_mqtt`.
-
-Yerel broker için:
-
-```bash
-cd infra/mosquitto
-docker compose up -d
-```
-
-Docker yoksa [Mosquitto](https://mosquitto.org/download/) kurup `mosquitto -c infra/mosquitto/mosquitto.conf -v`
-komutuyla çalıştırın. Windows'ta güvenlik duvarının 1883 ve 9001 portlarına izin vermesi gerekir.
-
-Bilgisayarın IP adresi: Windows'ta `ipconfig`, macOS/Linux'ta `ip a` veya `ifconfig`.
-
-**Kontrol:** `mosquitto_sub -h localhost -t 'aeroclass/#' -v` komutu hata vermeden beklemeli.
+Bağlantıyı denemek için: `cd vision` ve `python -m tools.check_mqtt` (beş satırın hepsi `[ OK ]`).
 
 ## 2. Uygulamayı donanımsız doğrula
 
-Donanımı bağlamadan önce broker ve uygulama zincirini simülatörle doğrulayın:
+Donanımı bağlamadan önce broker ve uygulama zincirini simülatörle doğrulayın. Gerçek düğümlerle karışmaması için
+simülatör ayrı bir köke yayın yapar:
 
 ```bash
 cd mobile
 npm install
-npm run simulate -- --url mqtt://localhost:1883
+npm run simulate -- --url mqtts://<adres>.emqxsl.com:8883 --username <kullanıcı> --password <şifre> --root aeroforge/aeroclass/deneme
 ```
 
-Telefonda **Ayarlar → MQTT broker** bölümünde adresi `ws://<bilgisayar-IP>:9001` yapın ve
-**Kaydet ve bağlan**'a dokunun.
+Telefonda **Ayarlar › Veri kaynağı › Canlı (MQTT)**, sonra **EMQX Cloud bağlantısı** bölümünde broker adresini,
+kullanıcı adını ve şifreyi yazın, **Sensör konu kökü**nü `aeroforge/aeroclass/deneme` yapın ve **Kaydet ve
+bağlan**'a dokunun.
 
-**Kontrol:** Bağlantı rozeti "Canlı" olur, **Akış** ekranında mesajlar akar. **Kişi sayımı** ekranında sayımı
-duraklattığınızda simülatörün terminalinde "Sayım duraklatıldı (uygulamadan komut)" yazar.
+**Kontrol:** Bağlantı rozeti "Canlı" olur, **Akış** ekranında Sol, Orta ve Sağ düğümlerinin mesajları akar,
+**Panel**'deki **Sensör düğümleri** listesinde üçü de "Çevrimiçi" görünür. **Kişi sayımı** ekranında sayımı
+duraklattığınızda simülatörün terminalinde "Sayım duraklatıldı (uygulamadan komut)" yazar. Denemeden sonra kökü
+`aeroforge/aeroclass/d101`'e geri alın.
 
 ## 3. Devreyi kur
 
-[DONANIM.md](DONANIM.md) içindeki pin haritasına göre bağlantıları yapın. Sırayla:
+Arkadaşımızın montaj rehberine ve [DONANIM.md](DONANIM.md) içindeki üç düğümlü kuruluma göre. Montaj sırası:
+Orta → Sağ → Sol. Her düğüm USB şarj aletiyle (5 V, ≥ 2 A) beslenir. Önce yalnızca ESP32'yi USB'ye bağlayın;
+bilgisayar seri portu görmeli. Sensörleri güç kapalıyken ekleyin.
 
-1. LM2596 çıkışını **ESP32'ye bağlamadan** multimetreyle 5,0 V'a ayarla.
-2. Önce yalnızca ESP32'yi USB'ye bağla; bilgisayar seri portu görmeli.
-3. 3,3 V sensörleri (BH1750, DHT11, DS18B20, INMP441) ekle.
-4. MQ-135'i bölücüyle ekle, ardından MC-38'leri.
-5. En son 12 V adaptörü ve fanı bağla. **GND'ler ortak olmalı.**
+## 4. Düğüm yazılımını yükle
 
-## 4. Firmware'i yükle
+Arduino IDE adımları (kart paketi, kütüphaneler, Wi-Fi ayarı, yükleme): [DONANIM.md](DONANIM.md#düğüm-yazılımını-yükleme-arduino-ide).
+Her `.ino` yalnızca kendi kartına yüklenir; dosyalarda yalnızca `WIFI_SSID` / `WIFI_SIFRE` değiştirilir.
 
-```bash
-cd firmware/esp32-sensor-node
-cp include/config.example.h include/config.h
-```
-
-`config.h` içinde Wi-Fi adı/şifresi, `MQTT_HOST` (bilgisayarın IP'si veya `broker.hivemq.com`) ve `ROOM_ID`
-alanlarını doldurun. `ROOM_ID` ve önek uygulamadakiyle aynı olmalı.
-
-VS Code'da PlatformIO ile **Upload** ve ardından **Monitor**; ya da komut satırından:
-
-```bash
-pio run -t upload
-pio device monitor
-```
-
-**Kontrol:** Seri monitörde sırasıyla `BH1750: hazır`, `DS18B20: 2 adet`, `INMP441: hazır`, `Wi-Fi bağlı`,
-`MQTT bağlı` satırları ve her 2 saniyede bir JSON ölçüm paketi görünür. Uygulamada **Akış** ekranında ESP32
-düğümü yeşile döner.
+**Kontrol:** Seri Monitör (115200 baud) Wi-Fi ve MQTT bağlantısının kurulduğunu yazar. Uygulamada **Akış**
+ekranında `aeroforge/aeroclass/d101/<düğüm>/telemetri` mesajları görünür, **Sensör düğümleri** listesinde düğüm
+"Çevrimiçi" olur. MQ-135 ilk ~3 dakika ısınır; bu sürede CO₂ "sensör ısınıyor" görünür.
 
 ## 5. Kamera ve kişi sayımı
 
@@ -123,21 +92,22 @@ Sorun giderme tablosu: [vision/README.md](../vision/README.md#sorun-giderme).
 
 ## 6. Kalibrasyon
 
-[DONANIM.md → Kalibrasyon](DONANIM.md#kalibrasyon) adımlarını uygulayın (MQ-135 R0 değeri ve mikrofon farkı).
+MQ-135 düğümde otomatik kalibre olur (en temiz hava 420 ppm kabul edilir). Uygulama "Hava kalitesi sensörü kalibre
+edilmeli" derse düğüm temiz dış havaya yakınken Seri Monitör'den `kalibre` yazın; ayar düğümde kalıcı saklanır.
+Mikrofon için telefonun ses ölçeriyle karşılaştırma: yazılımın kendi belgesi (`MQTT_SEMA.md`, `ses_kalibre`).
 
 ## Sorun giderme
 
 | Belirti | Olası neden | Çözüm |
 | --- | --- | --- |
-| Uygulama "Bağlantı hatası" | Telefon broker'a ulaşamıyor | Aynı ağda mısınız? Adres `ws://` ile mi başlıyor, port 9001 mi? Güvenlik duvarı açık mı? |
-| Uygulama bağlı ama veri yok | Önek veya sınıf kimliği farklı | Ayarlar'daki "Dinlenen başlıklar" ile seri monitördeki başlık aynı mı? |
-| ESP32 `MQTT bağlantı hatası, durum kodu -2` | Broker adresi/portu yanlış | `MQTT_HOST` bilgisayarın IP'si mi (localhost değil)? |
-| ESP32 Wi-Fi'ye bağlanmıyor | 5 GHz veya kurumsal ağ | Telefon hotspot'unu 2,4 GHz'e ayarlayın |
-| `DS18B20: 0 adet` | Pull-up yok veya kablo | DATA–3V3 arası 4,7 kΩ takılı mı? |
-| `BH1750: bulunamadı` | I2C bağlantısı | SDA/SCL yer değiştirmiş olabilir |
-| Gürültü sürekli ~30 dB | INMP441 bağlantısı | L/R GND'de mi, SD pini GPIO 33'te mi? |
-| CO₂ hep 0 veya 9999 | Bölücü veya R0 | AO'yu ölçün; `MQ135_R0_KOHM` kalibrasyonunu yapın |
-| Fan dönmüyor | GND ortak değil veya 12 V yok | Adaptör GND'si ile ESP32 GND'si birleşik mi? |
-| Fan devri hep 0 | TACH pull-up yok | Yeşil kablo ile 3V3 arasına 10 kΩ |
+| Uygulama "Bağlantı hatası" | Adres, port ya da kullanıcı bilgisi yanlış | Adres `wss://…:8084/mqtt` mi? Uygulamanın uyarılarını okuyun; ayrıntı: [EMQX_CLOUD.md](EMQX_CLOUD.md#sorun-giderme) |
+| Uygulama bağlı, kişi sayısı geliyor ama düğümler "bekleniyor" | Başka bir EMQX dağıtımı ya da farklı sensör konu kökü | Uygulamadaki adres düğüm yazılımındaki sunucuyla aynı mı? **Sensör konu kökü** `aeroforge/aeroclass/d101` mi? |
+| ESP32 Wi-Fi'ye bağlanmıyor | Ağ adı/şifre yanlış, 5 GHz ya da kurumsal ağ | `.ino` içindeki `WIFI_SSID` / `WIFI_SIFRE`'yi ve hotspot bandını (2,4 GHz) kontrol edin |
+| Düğüm listesinde "Arıza: …" | Yazılım sensörü bulamıyor ya da değeri imkânsız | Arıza nedeni yanında yazar; kablo ve besleme gerilimini kontrol edin |
+| `DS18B20 termometre (bulunamadı)` | Pull-up yok veya kablo | DATA–3V3 arası 4,7 kΩ takılı mı? |
+| `BH1750 ışık (bulunamadı)` | I²C bağlantısı | SDA/SCL yer değiştirmiş olabilir |
+| `DHT11 sıcaklık/nem (okunamıyor)` | DATA pini | DATA D27'de mi (FW 0.6)? |
+| Gürültü sürekli ~30 dB ya da `INMP441 (sinyal yok)` | INMP441 bağlantısı | L/R GND'de mi, SD pini D33'te mi? |
+| `MQ-135 (sinyal tavanda / sinyal yok)` | Bölücü veya besleme | AO'yu ölçün; 10 kΩ + 22 kΩ bölücü takılı mı? |
 | Kişi sayısı gelmiyor | RTSP bilgileri | VLC ile `rtsp://kullanici:sifre@IP:554/stream2` adresini açmayı deneyin |
-| Akış ekranında "Şemaya uymuyor" | Firmware'de alan adı/tipi hatalı | Mesaja dokunup içeriği [MQTT sözleşmesi](MQTT_SOZLESMESI.md) ile karşılaştırın |
+| Akış ekranında "Şemaya uymuyor" | Mesaj JSON nesnesi değil | Mesaja dokunup içeriği [MQTT sözleşmesi](MQTT_SOZLESMESI.md) ile karşılaştırın |

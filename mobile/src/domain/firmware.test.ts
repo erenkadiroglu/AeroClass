@@ -7,6 +7,7 @@ import {
   faultyFromHealth,
   faultText,
   metricNote,
+  pollutionText,
   nodeFaults,
   isFwObject,
   parseFwHealth,
@@ -243,5 +244,7 @@ describe('arıza ve ek bilgiler', () => {
     assert.equal(metricNote('co2', { ...t, co2Calibrate: true }), 'sensör kalibre edilmeli');
     assert.equal(metricNote('noise', { ...t, soundActivity: 'belirsiz' }), undefined);
     assert.equal(metricNote('lux', t), undefined);
+    assert.equal(pollutionText(1.94), '1,9 kat');
+    assert.equal(pollutionText(undefined), '—');
   });
 });
