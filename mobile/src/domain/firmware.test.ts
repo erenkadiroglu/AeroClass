@@ -3,8 +3,11 @@ import { describe, it } from 'node:test';
 
 import {
   DEFAULT_SENSOR_ROOT,
+  faultsText,
   faultyFromHealth,
   faultText,
+  metricNote,
+  nodeFaults,
   isFwObject,
   parseFwHealth,
   parseFwStatus,
@@ -220,5 +223,25 @@ describe('düğüm yazılımı (FW 0.6) durum ve sağlık', () => {
     assert.equal(isFwObject('{"tur":"pencere_1","acik":true}'), true);
     assert.equal(isFwObject('[1,2]'), false);
     assert.equal(isFwObject('bozuk'), false);
+  });
+});
+
+describe('arıza ve ek bilgiler', () => {
+  it('sağlık tablosu ile telemetrideki arıza listesini birleştirir', () => {
+    const f = nodeFaults({ status: { health: { bh1750: 'bulunamadi', mq135: 'ok' } }, telemetry: { faults: ['bh1750', 'inmp441'] } });
+    assert.deepEqual(f, [['bh1750', 'bulunamadi'], ['inmp441', '']]);
+    assert.equal(faultsText(f), 'BH1750 ışık (bulunamadı), INMP441 mikrofon');
+    assert.deepEqual(nodeFaults({}), []);
+  });
+
+  it('ölçüm satırı için kısa bilgi üretir', () => {
+    const t = parse(SAG, 'sag');
+    assert.equal(metricNote('temp', t), 'hissedilen 22,5 °C');
+    assert.equal(metricNote('noise', t), 'Ders işleniyor');
+    assert.equal(metricNote('co2', t), undefined);
+    assert.equal(metricNote('co2', { ...t, warmup: true }), 'sensör ısınıyor');
+    assert.equal(metricNote('co2', { ...t, co2Calibrate: true }), 'sensör kalibre edilmeli');
+    assert.equal(metricNote('noise', { ...t, soundActivity: 'belirsiz' }), undefined);
+    assert.equal(metricNote('lux', t), undefined);
   });
 });

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { resolveNodeId, SENSOR_NODES } from './nodes';
 import { normalizeTimestamp } from './schema';
-import type { NodeStatus, SoundActivity, Telemetry } from './types';
+import type { MetricKey, NodeStatus, SoundActivity, Telemetry } from './types';
 
 /**
  * Sensör düğümlerinin (3 × ESP32) MQTT şeması: arkadaşımızın yazılımı (FW 0.6, `aeroclass_sol/orta/sag.ino`).
@@ -226,6 +226,20 @@ export function faultyFromHealth(health: Record<string, string> | undefined): [s
   return Object.entries(health).filter(([, v]) => v !== 'ok');
 }
 
+/**
+ * Bir düğümün arızalı sensörleri ve nedenleri. Ayrıntılı neden `saglik` tablosundadır; tablo henüz
+ * gelmediyse telemetrideki `arizalar` dizisi kullanılır (neden bilinmez: `''`).
+ */
+export function nodeFaults(n: { telemetry?: Pick<Telemetry, 'faults'>; status?: Pick<NodeStatus, 'health'> }): [string, string][] {
+  const out = faultyFromHealth(n.status?.health);
+  for (const f of n.telemetry?.faults ?? []) if (!out.some(([k]) => k === f)) out.push([f, '']);
+  return out;
+}
+
+/** "BH1750 ışık (bulunamadı), DHT11 sıcaklık/nem" */
+export const faultsText = (faults: [string, string][]) =>
+  faults.map(([k, code]) => (code ? `${sensorLabel(k)} (${faultText(code)})` : sensorLabel(k))).join(', ');
+
 export const SOUND_ACTIVITY_TEXT: Readonly<Record<SoundActivity, string>> = {
   sessiz: 'Sessiz',
   ders: 'Ders işleniyor',
@@ -243,3 +257,34 @@ export const VENTILATION_TEXT: Readonly<Record<string, string>> = {
   kapatilabilir: 'Hava tazelendi: pencere kapatılabilir',
   veri_yok: 'Sol/Sağ düğümden veri yok',
 };
+
+/** Pencere çipinin altında gösterilen kısa hali */
+export const VENTILATION_SHORT: Readonly<Record<string, string>> = {
+  gerek_yok: 'hava iyi',
+  pencere_acin: 'açılmalı',
+  kisa_sure_acin: '5 dk açın',
+  havalandiriliyor: 'havalandırılıyor',
+  kapiyi_da_acin: 'kapıyı da açın',
+  kapatilabilir: 'kapatılabilir',
+};
+
+const fmt1 = (v: number) => v.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/**
+ * Ölçüm satırında sensör adının yerine gösterilen kısa bilgi (yazılımın hesapladığı ek değerler):
+ * sıcaklıkta hissedilen sıcaklık, seste sınıfın etkinliği, CO₂'de ısınma ve kalibrasyon durumu.
+ */
+export function metricNote(metric: MetricKey, t: Telemetry | undefined): string | undefined {
+  if (!t) return undefined;
+  switch (metric) {
+    case 'temp':
+      return t.feelsLike !== undefined && Number.isFinite(t.feelsLike) ? `hissedilen ${fmt1(t.feelsLike)} °C` : undefined;
+    case 'noise':
+      return t.soundActivity && t.soundActivity !== 'belirsiz' ? SOUND_ACTIVITY_TEXT[t.soundActivity] : undefined;
+    case 'co2':
+      if (t.co2Calibrate) return 'sensör kalibre edilmeli';
+      return t.warmup ? 'sensör ısınıyor' : undefined;
+    default:
+      return undefined;
+  }
+}

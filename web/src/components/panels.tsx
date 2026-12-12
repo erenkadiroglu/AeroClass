@@ -1,5 +1,6 @@
 import type { Advice } from '@/domain/evaluate';
 import { formatValue, METRICS } from '@/domain/metrics';
+import { faultsText, nodeFaults } from '@/domain/firmware';
 import type { NodeSummary } from '@/domain/nodes';
 import { NODE_STATE_TEXT } from '@/domain/roomplan';
 import type { MetricKey, Severity } from '@/domain/types';
@@ -48,7 +49,7 @@ export function AdviceList({ items }: { items: Advice[] }) {
 }
 
 /** Tek ölçüm kartı: değer, durum ve son dakikaların eğilimi. Tıklanınca ölçüm detayı açılır. */
-export function MetricCard({ metric, value, severity, history }: { metric: MetricKey; value?: number; severity?: Severity; history: Point[] }) {
+export function MetricCard({ metric, value, severity, history, note }: { metric: MetricKey; value?: number; severity?: Severity; history: Point[]; note?: string }) {
   const m = METRICS[metric];
   const color = severity ? sevColor(severity) : 'var(--chalk)';
   return (
@@ -72,7 +73,7 @@ export function MetricCard({ metric, value, severity, history }: { metric: Metri
         <span className="t-small faint">{m.unit}</span>
       </div>
       <Sparkline points={history} color={color} />
-      <span className="t-micro faint">{m.sensor}</span>
+      <span className={`t-micro ${note ? 'dim' : 'faint'}`}>{note ?? m.sensor}</span>
     </a>
   );
 }
@@ -89,9 +90,12 @@ export function NodeList({ nodes, now }: { nodes: NodeSummary[]; now: number }) 
           n.receivedAt ? `son veri ${ago(n.receivedAt, now)}` : undefined,
           t?.rssi !== undefined ? `${num(t.rssi)} dBm` : undefined,
           t?.uptime !== undefined ? `açık ${duration(t.uptime)}` : undefined,
+          n.status?.fw ? `FW ${n.status.fw}` : undefined,
+          n.status?.link === 'local' ? 'yerel broker' : undefined,
         ].filter(Boolean);
+        const faults = n.state === 'online' ? nodeFaults(n) : [];
         return (
-          <li key={n.id} className="list-row" aria-label={`${n.label} düğüm: ${st.value}. ${meta.join(', ')}`}>
+          <li key={n.id} className="list-row" aria-label={`${n.label} düğüm: ${st.value}. ${faults.length ? `Arıza: ${faultsText(faults)}. ` : ''}${meta.join(', ')}`}>
             <span className="node-dot" style={{ background: color }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
@@ -102,7 +106,12 @@ export function NodeList({ nodes, now }: { nodes: NodeSummary[]; now: number }) 
                   {st.value}
                 </span>
               </div>
-              <div className="t-micro faint">{n.def ? n.def.sensors.join(' · ') : 'Tek düğümlü kurulum (v1)'}</div>
+              <div className="t-micro faint">{n.def ? n.def.sensors.join(' · ') : 'Tanımsız düğüm'}</div>
+              {faults.length ? (
+                <div className="t-micro strong" style={{ color: 'var(--warning)' }}>
+                  Arıza: {faultsText(faults)}
+                </div>
+              ) : null}
               {meta.length ? <div className="t-micro dim tabular">{meta.join(' · ')}</div> : null}
             </div>
           </li>

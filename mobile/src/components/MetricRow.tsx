@@ -18,6 +18,7 @@ export function MetricRow({
   severity,
   history,
   first,
+  note,
   onPress,
 }: {
   metric: MetricKey;
@@ -25,6 +26,8 @@ export function MetricRow({
   severity?: Severity;
   history: Point[];
   first?: boolean;
+  /** Sensör adının yerine gösterilen kısa bilgi (ör. "hissedilen 24,1 °C") */
+  note?: string;
   onPress?: () => void;
 }) {
   const c = useTheme();
@@ -33,7 +36,7 @@ export function MetricRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${def.label}: ${formatValue(metric, value)} ${def.unit}. Ayrıntılar`}
+      accessibilityLabel={`${def.label}: ${formatValue(metric, value)} ${def.unit}${note ? `, ${note}` : ''}. Ayrıntılar`}
       style={({ pressed }) => [
         styles.row,
         !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
@@ -43,8 +46,8 @@ export function MetricRow({
       <Icon name={def.icon} size={22} color={c.textDim} />
       <View style={{ flex: 1.1, gap: 2 }}>
         <Txt variant="bodyStrong">{def.label}</Txt>
-        <Txt variant="micro" tone="faint">
-          {def.sensor}
+        <Txt variant="micro" tone={note ? 'dim' : 'faint'} numberOfLines={1}>
+          {note ?? def.sensor}
         </Txt>
       </View>
       <View style={{ flex: 1 }}>

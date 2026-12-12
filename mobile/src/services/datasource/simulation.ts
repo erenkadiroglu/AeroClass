@@ -67,7 +67,7 @@ export class SimulationDataSource implements DataSource {
       handlers.onConnection('online');
       SIM_NODES.forEach((n, i) => {
         emit(this.sensors.of(n, 'durum'), this.nodeStatus(n, i));
-        emit(this.sensors.of(n, 'saglik'), { dugum: `${n}-01`, sensorler: Object.fromEntries(NODE_SENSORS[n].map((k) => [k, 'ok'])) });
+        emit(this.sensors.of(n, 'saglik'), this.nodeHealth(n));
       });
       emit(this.t.visionStatus, this.visionStatus());
       this.emitNodes(Date.now());
@@ -107,6 +107,12 @@ export class SimulationDataSource implements DataSource {
       : { durum: 'cevrimdisi' };
   }
 
+  /** Yazılımın retained `saglik` mesajı: her sensörün durumu ("ok" ya da arıza kodu). */
+  private nodeHealth(n: SimNode) {
+    const fault = n === 'sol' && this.engine.state.scenario === 'sensor-fault';
+    return { dugum: `${n}-01`, sensorler: Object.fromEntries(NODE_SENSORS[n].map((k) => [k, fault && k === 'bh1750' ? 'bulunamadi' : 'ok'])) };
+  }
+
   private emitNodes(now: number) {
     const p = this.engine.nodePayloads(now);
     SIM_NODES.forEach((n) => this.nodeUp(n) && this.emit?.(this.sensors.of(n, 'telemetri'), p[n]));
@@ -140,12 +146,15 @@ export class SimulationDataSource implements DataSource {
   setScenario(s: Scenario) {
     const before = this.cameraState();
     const sagBefore = this.nodeUp('sag');
+    const faultBefore = this.engine.state.scenario === 'sensor-fault';
     this.engine.setScenario(s);
     const after = this.cameraState();
     // Kamera durumu değişince gerçek servis gibi retained durum mesajı gönderilir.
     if (after !== before) this.emit?.(this.t.visionStatus, this.visionStatus());
     // Düğüm kopunca broker LWT'yi (çevrimdışı) yayımlar; geri gelince düğüm kendisi "çevrimiçi" yazar.
     if (this.nodeUp('sag') !== sagBefore) this.emit?.(this.sensors.of('sag', 'durum'), this.nodeStatus('sag', 2));
+    // Sensör durumu değişince yazılım `saglik` mesajını yeniden yayımlar.
+    if ((s === 'sensor-fault') !== faultBefore) this.emit?.(this.sensors.of('sol', 'saglik'), this.nodeHealth('sol'));
   }
 
   get scenario(): Scenario {

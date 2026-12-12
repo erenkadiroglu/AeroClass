@@ -15,6 +15,7 @@ import { Section } from '@/components/Section';
 import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { scoreSeverity } from '@/domain/evaluate';
+import { metricNote, VENTILATION_SHORT } from '@/domain/firmware';
 import { METRIC_ORDER, metricValues } from '@/domain/metrics';
 import { HVAC_TEXT, hvacMode, roomReference, windowsText } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
@@ -149,6 +150,7 @@ export default function Dashboard() {
           icon={t?.window ? 'window-open-variant' : 'window-closed-variant'}
           label={(t?.windows?.length ?? 2) > 1 ? 'Pencereler' : 'Pencere'}
           value={windowsText(t?.windows)}
+          note={t?.ventilation ? VENTILATION_SHORT[t.ventilation] : undefined}
           active={t?.window}
         />
         <StateChip
@@ -209,6 +211,7 @@ export default function Dashboard() {
               value={values[k]}
               severity={ev?.metric[k]}
               history={history[k]}
+              note={metricNote(k, t)}
               onPress={() => router.push({ pathname: '/metric/[key]', params: { key: k } })}
             />
           ))}

@@ -88,6 +88,31 @@ describe('düğümlerin birleştirilmesi', () => {
   });
 });
 
+describe('yazılımın ek değerleri', () => {
+  it('hissedilen sıcaklığı ortalar; ses etkinliği en gürültülü düğümden, havalandırma Orta\'dan gelir', () => {
+    const c = combineNodes(
+      [
+        pkt('sol', { noise: 48, soundActivity: 'sessiz' }),
+        pkt('orta', { feelsLike: 24, ventilation: 'pencere_acin' }),
+        pkt('sag', { noise: 62, soundActivity: 'hareketli', feelsLike: 25, co2Calibrate: true }),
+      ],
+      NOW,
+    )!;
+    assert.equal(c.feelsLike, 24.5);
+    assert.equal(c.soundActivity, 'hareketli');
+    assert.equal(c.ventilation, 'pencere_acin');
+    assert.equal(c.co2Calibrate, true);
+  });
+
+  it('değer yoksa alanlar boş kalır', () => {
+    const c = combineNodes([pkt('sol', {})], NOW)!;
+    assert.equal(c.feelsLike, undefined);
+    assert.equal(c.soundActivity, undefined);
+    assert.equal(c.co2Calibrate, undefined);
+    assert.equal(c.ventilation, undefined);
+  });
+});
+
 describe('düğüm listesi', () => {
   it('beklenen üç düğümü her zaman gösterir; gelmeyen "bekleniyor"', () => {
     const list = nodeSummaries({ sol: { telemetry: tel({}), receivedAt: NOW } }, { sol: { online: true, ts: NOW }, sag: { online: false, ts: NOW } });

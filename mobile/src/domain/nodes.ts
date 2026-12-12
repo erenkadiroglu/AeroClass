@@ -95,6 +95,8 @@ function max(values: number[]): number {
  * - Ses (ortalama ve tepe): en yüksek; sınıfın gürültülü bir bölgesi gözden kaçmasın
  * - Hava kalitesi: en kötü (en yüksek CO₂); ısınmakta olan MQ-135 hesaba katılmaz
  * - Pencereler: düğüm sırasıyla art arda (Pencere 1, Pencere 2…); biri açıksa "açık"
+ * - Yazılımın ek değerleri: hissedilen sıcaklık ortalama, ses etkinliği en gürültülü düğümden,
+ *   havalandırma önerisi Orta düğümden; bir düğüm kalibrasyon isterse sınıf da ister
  *
  * Son `freshMs` içinde veri göndermeyen düğüm dışarıda bırakılır. Hiçbir düğüm taze değilse son değerler
  * korunur (zaman damgası eski kalır; değerlendirme "veri gelmiyor" uyarısını verir).
@@ -105,7 +107,7 @@ export function combineNodes(packets: NodePacket[], now: number, freshMs = NODE_
   const fresh = sorted.filter((p) => now - p.receivedAt <= freshMs);
   const use = (fresh.length ? fresh : sorted).map((p) => p.telemetry);
 
-  const pick = (k: 'temp' | 'hum' | 'lux' | 'noise' | 'roomTemp' | 'ductTemp' | 'noisePeak') => use.map((t) => t[k]).filter(finite);
+  const pick = (k: 'temp' | 'hum' | 'lux' | 'noise' | 'roomTemp' | 'ductTemp' | 'noisePeak' | 'feelsLike') => use.map((t) => t[k]).filter(finite);
 
   const co2Ready = use.filter((t) => finite(t.co2) && !t.warmup).map((t) => t.co2);
   const co2Warm = use.filter((t) => finite(t.co2) && t.warmup).map((t) => t.co2);
@@ -119,6 +121,9 @@ export function combineNodes(packets: NodePacket[], now: number, freshMs = NODE_
   const roomTemp = mean(pick('roomTemp'));
   const ductTemp = mean(pick('ductTemp'));
   const noisePeak = max(pick('noisePeak'));
+  const feelsLike = mean(pick('feelsLike'));
+  // Sesin etkinliği en gürültülü düğümden alınır (ses de en yüksek değerle gösterilir).
+  const loudest = use.filter((t) => t.soundActivity).sort((a, b) => (finite(b.noise) ? b.noise : -1) - (finite(a.noise) ? a.noise : -1))[0];
 
   return {
     ts: Math.max(...use.map((t) => t.ts)),
@@ -134,6 +139,10 @@ export function combineNodes(packets: NodePacket[], now: number, freshMs = NODE_
     ductTemp: Number.isFinite(ductTemp) ? ductTemp : undefined,
     windows,
     window: windows ? windows.some(Boolean) : undefined,
+    feelsLike: Number.isFinite(feelsLike) ? feelsLike : undefined,
+    soundActivity: loudest?.soundActivity,
+    co2Calibrate: use.some((t) => t.co2Calibrate) || undefined,
+    ventilation: use.find((t) => t.ventilation)?.ventilation,
   };
 }
 

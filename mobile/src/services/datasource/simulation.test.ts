@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { DEFAULT_SENSOR_ROOT, parseFwStatus, parseFwTelemetry } from '@/domain/firmware';
+import { DEFAULT_SENSOR_ROOT, parseFwHealth, parseFwStatus, parseFwTelemetry } from '@/domain/firmware';
 import { parseStatus } from '@/domain/schema';
 
 import { SimulationDataSource } from './simulation';
@@ -35,6 +35,29 @@ describe('simülasyon: düğüm mesajları', () => {
     src.setScenario('node-lost');
     const last = msgs.filter((m) => m.topic.endsWith('/sag-01/durum')).at(-1)!;
     assert.equal(parseFwStatus(last.payload)?.online, false);
+    src.stop();
+  });
+});
+
+describe('simülasyon: sensör arızası', () => {
+  it('Sol BH1750 arızasını sağlık tablosunda ve telemetride bildirir, düzelince geri alır', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+    const msgs: RawMessage[] = [];
+    const src = new SimulationDataSource(CFG);
+    src.start({ onMessage: (m) => msgs.push(m), onConnection: () => {} });
+    t.mock.timers.tick(400);
+    const health = () => parseFwHealth(msgs.filter((m) => m.topic.endsWith('/sol-01/saglik')).at(-1)!.payload)!;
+    assert.equal(health().bh1750, 'ok');
+
+    src.setScenario('sensor-fault');
+    assert.equal(health().bh1750, 'bulunamadi');
+    t.mock.timers.tick(2100);
+    const tel = parseFwTelemetry(msgs.filter((m) => m.topic.endsWith('/sol-01/telemetri')).at(-1)!.payload, 'sol')!;
+    assert.ok(Number.isNaN(tel.lux));
+    assert.deepEqual(tel.faults, ['bh1750']);
+
+    src.setScenario('auto');
+    assert.equal(health().bh1750, 'ok');
     src.stop();
   });
 });

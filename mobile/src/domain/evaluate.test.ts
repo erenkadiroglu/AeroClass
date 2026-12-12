@@ -105,6 +105,34 @@ describe('evaluate', () => {
     assert.ok(!ev.advice.some((x) => x.id === 'node-offline-orta'));
   });
 
+  it('düğümün bildirdiği sensör arızasını adıyla ve nedeniyle bildirir', () => {
+    const ev = evaluate({
+      telemetry: base,
+      occupancy: { ts: now, count: 20 },
+      thresholds: DEFAULT_THRESHOLDS,
+      now,
+      nodes: [
+        { id: 'sol', label: 'Sol', state: 'online', status: { online: true, ts: now, health: { mq135: 'ok', bh1750: 'bulunamadi' } } },
+        { id: 'sag', label: 'Sağ', state: 'online', telemetry: { ...base, faults: ['dht11'] } },
+        // Kopan düğümün eski arıza bilgisi tekrar bildirilmez (kopma uyarısı yeter).
+        { id: 'orta', label: 'Orta', state: 'offline', telemetry: { ...base, faults: ['ds18b20'] } },
+      ],
+    });
+    const sol = ev.advice.find((a) => a.id === 'sensor-fault-sol');
+    assert.ok(sol);
+    assert.equal(sol.title, 'Sol düğümde sensör arızası');
+    assert.match(sol.detail, /BH1750 ışık \(bulunamadı\)/);
+    assert.match(ev.advice.find((a) => a.id === 'sensor-fault-sag')!.detail, /^DHT11 sıcaklık\/nem\./);
+    assert.ok(!ev.advice.some((a) => a.id === 'sensor-fault-orta'));
+    assert.ok(!ev.advice.some((a) => a.id === 'all-good'));
+  });
+
+  it('MQ-135 kalibrasyon isterse bildirir; ısınırken istemez', () => {
+    assert.match(run({ co2Calibrate: true }).advice.find((a) => a.id === 'co2-calibrate')!.detail, /kalibre/);
+    assert.ok(!run({ co2Calibrate: true, warmup: true }).advice.some((a) => a.id === 'co2-calibrate'));
+    assert.ok(!run({}).advice.some((a) => a.id === 'co2-calibrate'));
+  });
+
   it('boş sınıfta açık pencereyi hatırlatır', () => {
     assert.ok(run({ window: true }, 0).advice.some((a) => a.id === 'empty-window'));
     assert.match(run({ window: true, windows: [true, true] }, 0).advice.find((a) => a.id === 'empty-window')!.detail, /İki pencere de açık/);

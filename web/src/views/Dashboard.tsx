@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { scoreSeverity } from '@/domain/evaluate';
+import { metricNote, VENTILATION_SHORT } from '@/domain/firmware';
 import { METRIC_ORDER, metricValues } from '@/domain/metrics';
 import { HVAC_TEXT, hvacMode, roomReference, windowsText } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
@@ -151,6 +152,7 @@ export function Dashboard() {
               icon={t?.window ? 'window-open-variant' : 'window-closed-variant'}
               label={(t?.windows?.length ?? 2) > 1 ? 'Pencereler' : 'Pencere'}
               value={windowsText(t?.windows)}
+              note={t?.ventilation ? VENTILATION_SHORT[t.ventilation] : undefined}
               active={t?.window}
             />
             <StateChip
@@ -215,7 +217,7 @@ export function Dashboard() {
         <Section title="Ölçümler" hint="Ayrıntı ve geçmiş için bir ölçüme tıklayın">
           <div className="metric-grid">
             {METRIC_ORDER.map((k) => (
-              <MetricCard key={k} metric={k} value={values[k]} severity={ev?.metric[k]} history={history[k]} />
+              <MetricCard key={k} metric={k} value={values[k]} severity={ev?.metric[k]} history={history[k]} note={metricNote(k, t)} />
             ))}
           </div>
         </Section>

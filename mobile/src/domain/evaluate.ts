@@ -1,4 +1,5 @@
 import { METRICS, metricSeverity, severityRank, worst } from './metrics';
+import { faultsText, nodeFaults } from './firmware';
 import { HVAC_TEXT, hvacMode, roomReference, type NodeSummary } from './nodes';
 import { occupancyView, type OccupancyView } from './occupancy';
 import type { MetricKey, NodeStatus, Occupancy, Severity, Telemetry, Thresholds } from './types';
@@ -187,6 +188,19 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       });
     }
   }
+  // Yazılımın kendi sensör denetimi (saglik / arizalar): kopuk kablo, yanlış besleme, donmuş değer…
+  for (const n of nodes) {
+    if (n.state !== 'online') continue;
+    const faults = nodeFaults(n);
+    if (!faults.length) continue;
+    advice.push({
+      id: `sensor-fault-${n.id}`,
+      severity: 'warning',
+      icon: 'chip',
+      title: `${n.label} düğümde sensör arızası`,
+      detail: `${faultsText(faults)}. Bu sensörün ölçümü kullanılmıyor. Kablo bağlantısını ve besleme gerilimini (3,3 V / 5 V) kontrol edin.`,
+    });
+  }
 
   (['co2', 'noise', 'temp', 'hum', 'lux'] as const).forEach((k) => {
     if (Number.isFinite(t[k]) && !(k === 'co2' && t.warmup)) metric[k] = metricSeverity(k, t[k], th);
@@ -199,6 +213,15 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       icon: 'timer-sand',
       title: 'Hava kalitesi sensörü ısınıyor',
       detail: 'MQ-135 açıldıktan sonra yaklaşık 3 dakika ısınır. Bu sürede CO₂ değeri değerlendirmeye alınmaz.',
+    });
+  }
+  if (t.co2Calibrate && !t.warmup) {
+    advice.push({
+      id: 'co2-calibrate',
+      severity: 'warning',
+      icon: 'tune-variant',
+      title: 'Hava kalitesi sensörü kalibre edilmeli',
+      detail: 'Isınmış MQ-135 bir dakikadır 350 ppm altını gösteriyor; açık havada bile bu kadar düşük olmaz. Düğümü temiz dış havaya yakın tutup Arduino Seri Monitör\'den `kalibre` komutunu gönderin (ayar kalıcı olarak saklanır). O zamana kadar CO₂ değerine güvenmeyin.',
     });
   }
   const missing = (['temp', 'hum', 'co2', 'noise', 'lux'] as const).filter((k) => !Number.isFinite(t[k]));

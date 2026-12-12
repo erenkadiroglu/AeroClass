@@ -27,6 +27,7 @@ export type Scenario =
   | 'empty'
   | 'camera-lost'
   | 'node-lost'
+  | 'sensor-fault'
   | 'dark';
 
 export type HvacState = 'heating' | 'cooling' | 'off';
@@ -46,6 +47,7 @@ export const SCENARIOS: { key: Scenario; label: string; description: string }[] 
   { key: 'empty', label: 'Boş sınıf', description: 'Kimse yok, ışıklar ve klima açık unutulmuş.' },
   { key: 'camera-lost', label: 'Kamera koptu', description: 'Kameradan görüntü gelmiyor; kişi sayısı "bilinmiyor" olarak gösterilir.' },
   { key: 'node-lost', label: 'Sağ düğüm koptu', description: 'Sağ ESP32 çevrimdışı; ölçümler Sol ve Orta düğümle sürer.' },
+  { key: 'sensor-fault', label: 'Sensör arızası', description: 'Sol düğümün ışık sensörü (BH1750) bulunamıyor; ışık Sağ düğümle ölçülür.' },
   { key: 'dark', label: 'Karanlık sınıf', description: 'Işıklar kapalı, perdeler çekili; kamera gece görüşünde, sayım güvenilirliği düşük.' },
 ];
 
@@ -168,6 +170,9 @@ export class SimulationEngine {
         break;
       case 'node-lost':
         // Fiziksel ortam değişmez; yalnızca Sağ düğümün mesajları kesilir (veri kaynağı yönetir).
+        break;
+      case 'sensor-fault':
+        // Fiziksel ortam değişmez; Sol düğüm ışığı ölçemez (mesajda null + arıza listesi).
         break;
       case 'dark':
         st.lightsOn = false;
@@ -327,6 +332,7 @@ export class SimulationEngine {
     const sagT = r1(s.temp + 0.3 + jitter(0.1));
     const sagH = Math.round(s.hum - 1 + jitter(0.6));
     const roomCo2 = Math.max(solCo2, sagCo2);
+    const solFault = s.scenario === 'sensor-fault';
     const open = s.windows.some(Boolean);
     const havalandirma = !warm
       ? 'veri_yok'
@@ -342,14 +348,14 @@ export class SimulationEngine {
       sol: {
         ...head('sol'),
         dis_sicaklik_c: r1(s.temp + 0.2 + jitter(0.05)),
-        isik_lux: solLux,
+        isik_lux: solFault ? null : solLux,
         ses: ses(s.noise + jitter(1.2)),
         hava: hava(solCo2),
         pencere_1_acik: s.windows[0],
         pencere_2_acik: s.windows[1],
         konfor: { hava_sinifi: airClass(solCo2), genel: 'rahat' },
         uyarilar: [],
-        arizalar: [],
+        arizalar: solFault ? ['bh1750'] : [],
         rssi: -54 - Math.round(r() * 6),
         calisma_s,
       },
@@ -360,9 +366,9 @@ export class SimulationEngine {
         konfor: { hissedilen_c: feels(ortaT, ortaH), hava_sinifi: airClass(roomCo2), genel: 'rahat' },
         sinif_durumu: {
           eco2_ppm: warm ? Math.round(roomCo2) : null,
-          isik_ort_lux: Math.round((solLux + sagLux) / 2),
+          isik_ort_lux: solFault ? sagLux : Math.round((solLux + sagLux) / 2),
           pencere_acik: open,
-          isik_durumu: (solLux + sagLux) / 2 < 300 ? 'yetersiz' : 'yeterli',
+          isik_durumu: (solFault ? sagLux : (solLux + sagLux) / 2) < 300 ? 'yetersiz' : 'yeterli',
           havalandirma,
         },
         uyarilar: [],
