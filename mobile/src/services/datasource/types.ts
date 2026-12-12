@@ -37,6 +37,9 @@ export interface MqttConfig {
   url: string;
   username?: string;
   password?: string;
+  /** Kişi sayımı konularının öneki ve sınıf kimliği: `<prefix>/<roomId>/occupancy` (`aeroclass/sinif-101`) */
   prefix: string;
   roomId: string;
+  /** Sensör düğümlerinin (ESP32) konu kökü: `<sensorRoot>/<düğüm>/telemetri` (`aeroforge/aeroclass/d101`) */
+  sensorRoot: string;
 }

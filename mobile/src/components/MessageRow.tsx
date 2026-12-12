@@ -13,6 +13,7 @@ export const CHANNEL_LABEL: Record<Channel, string> = {
   telemetry: 'Sensör',
   occupancy: 'Kişi sayımı',
   status: 'Cihaz durumu',
+  event: 'Olay / özet',
   command: 'Komut',
 };
 
@@ -20,6 +21,7 @@ const CHANNEL_ICON: Record<Channel, string> = {
   telemetry: 'chip',
   occupancy: 'cctv',
   status: 'lan-connect',
+  event: 'bell-outline',
   command: 'console-line',
 };
 

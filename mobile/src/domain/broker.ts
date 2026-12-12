@@ -1,12 +1,36 @@
 import type { MqttConfig } from '@/services/datasource/types';
 
+import { DEFAULT_SENSOR_ROOT } from './firmware';
+
 /**
  * Broker ayarı denetimi: kaydetmeden önce yaygın hataları Türkçe uyarıya çevirir.
  * Uyarılar kaydetmeyi engellemez; kullanıcıyı doğru adrese yönlendirir.
+ *
+ * Sistemin broker'ı EMQX Cloud'dur (Serverless, ücretsiz kota). Uygulama ona şifreli WebSocket ile bağlanır:
+ * `wss://<adres>.emqxsl.com:8084/mqtt`.
  */
 
 export const EMQX_PLACEHOLDER = 'ADRES';
-const PUBLIC_TEST_BROKERS = ['broker.hivemq.com', 'broker.emqx.io', 'test.mosquitto.org'];
+/** Ayarlarda henüz adres yazılmamışken gösterilen şablon */
+export const EMQX_TEMPLATE_URL = `wss://${EMQX_PLACEHOLDER}:8084/mqtt`;
+/** Eski sürümlerin varsayılanı olan herkese açık deneme sunucuları; artık kullanılmıyor. */
+export const PUBLIC_TEST_BROKERS = ['broker.hivemq.com', 'broker.emqx.io', 'test.mosquitto.org'];
+
+export function isPublicTestBroker(url: string): boolean {
+  const host = parseBrokerUrl(url)?.host;
+  return !!host && PUBLIC_TEST_BROKERS.includes(host);
+}
+
+/** Kaydetmeden önce boş bırakılan konu alanlarını varsayılanlarla doldurur. */
+export function normalizeMqtt(cfg: MqttConfig): MqttConfig {
+  return {
+    ...cfg,
+    url: cfg.url.trim(),
+    prefix: cfg.prefix.trim() || 'aeroclass',
+    roomId: cfg.roomId.trim() || 'sinif-101',
+    sensorRoot: cfg.sensorRoot.trim().replace(/\/+$/, '').replace(/\/#$/, '') || DEFAULT_SENSOR_ROOT,
+  };
+}
 
 interface ParsedUrl {
   scheme: string;
@@ -27,13 +51,13 @@ function isPrivateHost(host: string): boolean {
 
 export function brokerWarnings(cfg: MqttConfig): string[] {
   const u = parseBrokerUrl(cfg.url);
-  if (!u) return ['Adres ws:// veya wss:// ile başlamalı. Örnek: wss://adres:8084/mqtt'];
+  if (!u) return ['Adres wss:// ile başlamalı. Örnek: wss://xxxxxxxx.ala.eu-central-1.emqxsl.com:8084/mqtt'];
   const out: string[] = [];
   if (u.scheme !== 'ws' && u.scheme !== 'wss') {
     out.push(`Uygulama broker'a WebSocket ile bağlanır: adres ${u.scheme}:// değil wss:// (veya yerel ağda ws://) ile başlamalı.`);
   }
   if (!u.host || u.host.includes(EMQX_PLACEHOLDER.toLowerCase())) {
-    out.push("Adresteki ADRES kısmına EMQX konsolundaki Overview › Address değerini yazın.");
+    out.push('Adresteki ADRES kısmına EMQX konsolundaki Overview › MQTT Address değerini yazın.');
     return out;
   }
 
@@ -49,7 +73,7 @@ export function brokerWarnings(cfg: MqttConfig): string[] {
   }
 
   if (PUBLIC_TEST_BROKERS.includes(u.host)) {
-    out.push('Herkese açık deneme sunucusu: herkes verileri görebilir ve kesintisiz çalışma garantisi yoktur. Sunum ve gerçek kullanım için EMQX Cloud ya da yerel Mosquitto kullanın.');
+    out.push('Bu herkese açık bir deneme sunucusu; sensör düğümleri buraya bağlanmaz. EMQX Cloud adresinizi yazın.');
   } else if (u.scheme === 'ws' && !isPrivateHost(u.host)) {
     out.push('İnternetteki bir broker\'a şifresiz (ws://) bağlanılıyor; şifre ve veriler açık gider. wss:// kullanın.');
   }

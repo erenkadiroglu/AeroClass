@@ -1,6 +1,7 @@
 /**
  * Uygulamanın tüm katmanlarında kullanılan temel veri tipleri.
- * MQTT mesaj biçimleri için bkz. `schema.ts` ve `docs/MQTT_SOZLESMESI.md`.
+ * MQTT mesaj biçimleri: sensör düğümleri için `firmware.ts`, kişi sayımı için `schema.ts`; ayrıntı
+ * `docs/MQTT_SOZLESMESI.md`.
  */
 
 /**
@@ -43,7 +44,23 @@ export interface Telemetry {
   rssi?: number;
   /** Cihazın açık kalma süresi, sn */
   uptime?: number;
+
+  // ---- Düğümün kendi hesapladıkları (yazılım FW 0.6, "edge" özellikleri) ----
+  /** Hissedilen sıcaklık, °C (sıcaklık ve nemden) */
+  feelsLike?: number;
+  /** Ses etkinliği: son dakikalarda sınıf sessiz mi, ders mi işleniyor, hareketli mi */
+  soundActivity?: SoundActivity;
+  /** MQ-135 ısınmış ama temiz havanın altında okuyor: yeniden kalibre edilmeli */
+  co2Calibrate?: boolean;
+  /** Hava kirliliği oranı: kalibrasyon anındaki havaya göre kat (1 = o kadar temiz) */
+  pollution?: number;
+  /** Düğümün arızalı bildirdiği sensörler (`mq135`, `dht11`, `ds18b20`, `bh1750`, `inmp441`) */
+  faults?: string[];
+  /** Orta düğümün sınıf düzeyindeki havalandırma önerisi (kod; bkz. `VENTILATION_TEXT`) */
+  ventilation?: string;
 }
+
+export type SoundActivity = 'sessiz' | 'ders' | 'hareketli' | 'belirsiz';
 
 /** Kamera + görüntü işleme servisinden gelen kişi sayımı. */
 export interface Occupancy {
@@ -83,6 +100,10 @@ export interface NodeStatus {
   roi?: boolean;
   /** Yalnızca `vision` düğümü: yerel ağ canlı görüntüsünün adresi ve erişim anahtarı (görüntü buluta gitmez) */
   preview?: PreviewInfo;
+  /** Sensör düğümü hangi sunucuya bağlı: EMQX Cloud ya da internet kesikken sınıftaki yedek sunucu */
+  link?: 'cloud' | 'local';
+  /** Sensör düğümü: sensörlerin sağlık tablosu (`ok` ya da arıza kodu), retained `saglik` mesajından */
+  health?: Record<string, string>;
 }
 
 /** Sayım servisinin yerel ağda sunduğu canlı görüntü (`status/vision` → `preview`). */
@@ -105,7 +126,8 @@ export type ConnectionState = 'idle' | 'connecting' | 'online' | 'reconnecting' 
 export type SourceMode = 'simulation' | 'mqtt';
 
 /** Akış ekranında gösterilen mesaj kanalları. */
-export type Channel = 'telemetry' | 'occupancy' | 'status' | 'command';
+/** `event`: sensör düğümlerinin olay ve dakikalık özet mesajları (yalnızca akışta gösterilir) */
+export type Channel = 'telemetry' | 'occupancy' | 'status' | 'event' | 'command';
 
 export interface FlowMessage {
   id: number;

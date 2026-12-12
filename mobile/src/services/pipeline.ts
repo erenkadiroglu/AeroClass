@@ -1,8 +1,9 @@
 import { evaluate } from '@/domain/evaluate';
 import { SENSOR_METRICS, severityRank } from '@/domain/metrics';
-import { combineNodes, LEGACY_NODE, nodeSummaries, resolveNodeId, VISION_NODE } from '@/domain/nodes';
-import { parseOccupancy, parseStatus, parseTelemetry } from '@/domain/schema';
-import type { Channel, MetricKey, SourceMode, Telemetry, Thresholds, VisionCommand } from '@/domain/types';
+import { isFwObject, parseFwHealth, parseFwStatus, parseFwTelemetry, parseFwTopic, type FwTopic } from '@/domain/firmware';
+import { combineNodes, nodeSummaries, VISION_NODE } from '@/domain/nodes';
+import { parseOccupancy, parseStatus, topics } from '@/domain/schema';
+import type { Channel, MetricKey, SourceMode, Thresholds, VisionCommand } from '@/domain/types';
 import type { Scenario } from '@/services/simulation/engine';
 import { emptyHistory, useLive, type Point, type SensorEntry } from '@/store/live';
 
@@ -45,37 +46,28 @@ export interface PipelinePlatform {
   now?: () => number;
 }
 
-export function channelOf(topic: string): Channel | undefined {
-  if (/\/telemetry(\/[^/]+)?$/.test(topic)) return 'telemetry';
-  if (topic.endsWith('/occupancy')) return 'occupancy';
-  if (topic.includes('/status/')) return 'status';
-  if (topic.includes('/cmd/')) return 'command';
+/** Bir konunun ne olduğu: sensör düğümü mesajı (yazılımın şeması) ya da kişi sayımı mesajı. */
+export type Route =
+  | { channel: Channel; fw: FwTopic; vision?: undefined }
+  | { channel: Channel; fw?: undefined; vision: 'occupancy' | 'status' | 'command' };
+
+const FW_CHANNEL: Record<FwTopic['kind'], Channel> = {
+  telemetri: 'telemetry',
+  durum: 'status',
+  saglik: 'status',
+  olay: 'event',
+  ozet: 'event',
+};
+
+/** Konuyu ayarlardaki köklere göre sınıflandırır; uygulamayı ilgilendirmeyen konular için undefined. */
+export function routeOf(topic: string, cfg: Pick<MqttConfig, 'prefix' | 'roomId' | 'sensorRoot'>): Route | undefined {
+  const fw = parseFwTopic(topic, cfg.sensorRoot);
+  if (fw) return { channel: FW_CHANNEL[fw.kind], fw };
+  const t = topics(cfg.prefix, cfg.roomId);
+  if (topic === t.occupancy) return { channel: 'occupancy', vision: 'occupancy' };
+  if (topic === t.visionStatus) return { channel: 'status', vision: 'status' };
+  if (topic === t.visionCommand) return { channel: 'command', vision: 'command' };
   return undefined;
-}
-
-/** `…/telemetry/sol` → `sol`; v1'in tek başlığında (`…/telemetry`) undefined */
-function topicNode(topic: string): string | undefined {
-  const m = /\/telemetry\/([^/]+)$/.exec(topic);
-  return m ? resolveNodeId(m[1]) : undefined;
-}
-
-/**
- * Bir telemetri mesajını düğümüne göre ayrıştırır. Düğüm adı önce başlıktan, yoksa paketteki `node`/`device`
- * alanından çıkarılır; ikisi de yoksa v1'in tek düğümü (`esp32`) kabul edilir. Pakette olmayan ölçümler aynı
- * düğümün önceki paketinden taşınır.
- */
-function parseNodeTelemetry(
-  topic: string,
-  payload: string,
-  receivedAt: number,
-  prevOf: (node: string) => Telemetry | undefined,
-): { node: string; telemetry: Telemetry } | null {
-  const first = parseTelemetry(payload, receivedAt);
-  if (!first) return null;
-  const node = topicNode(topic) ?? resolveNodeId(first.node ?? first.device) ?? LEGACY_NODE;
-  const prev = prevOf(node);
-  const t = prev ? parseTelemetry(payload, receivedAt, prev)! : first;
-  return { node, telemetry: { ...t, node } };
 }
 
 const sensorPackets = (sensors: Record<string, SensorEntry>) =>
@@ -176,27 +168,42 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
 
   function ingest(msg: RawMessage) {
     const live = useLive.getState();
-    const channel = channelOf(msg.topic);
-    if (!channel) return;
+    const route = routeOf(msg.topic, platform.settings().mqtt);
+    if (!route) return;
+    const { channel } = route;
 
     let valid = true;
     if (msg.direction === 'in') {
-      if (channel === 'telemetry') {
-        const r = parseNodeTelemetry(msg.topic, msg.payload, msg.receivedAt, (n) => live.sensors[n]?.telemetry);
-        valid = !!r;
-        if (r) {
-          live.setSensor(r.node, r.telemetry, msg.receivedAt);
-          // Sınıf değeri: tüm düğümlerin son paketlerinden (kopan düğüm hariç) yeniden hesaplanır.
-          const room = combineNodes(sensorPackets(useLive.getState().sensors), msg.receivedAt)!;
-          live.setTelemetry(room);
-          SENSOR_METRICS.forEach((k) => {
-            const v = room[k];
-            if (v !== undefined && Number.isFinite(v)) aggregate(k, room.ts, v);
-          });
-          const n = live.nodes[r.node];
-          if (!n?.online) live.setNode(r.node, { ...n, online: true, ts: msg.receivedAt });
+      if (route.fw) {
+        const { node, kind } = route.fw;
+        const prev = live.nodes[node];
+        if (kind === 'telemetri') {
+          const t = parseFwTelemetry(msg.payload, node, msg.receivedAt);
+          valid = !!t;
+          if (t) {
+            live.setSensor(node, t, msg.receivedAt);
+            // Sınıf değeri: tüm düğümlerin son paketlerinden (kopan düğüm hariç) yeniden hesaplanır.
+            const room = combineNodes(sensorPackets(useLive.getState().sensors), msg.receivedAt)!;
+            live.setTelemetry(room);
+            SENSOR_METRICS.forEach((k) => {
+              const v = room[k];
+              if (v !== undefined && Number.isFinite(v)) aggregate(k, room.ts, v);
+            });
+            if (!prev?.online) live.setNode(node, { ...prev, online: true, ts: msg.receivedAt });
+          }
+        } else if (kind === 'durum') {
+          const s = parseFwStatus(msg.payload, msg.receivedAt);
+          valid = !!s;
+          // Sağlık tablosu ayrı (retained) mesajla gelir; durum değişince kaybolmasın.
+          if (s) live.setNode(node, { ...s, health: prev?.health });
+        } else if (kind === 'saglik') {
+          const health = parseFwHealth(msg.payload);
+          valid = !!health;
+          if (health) live.setNode(node, { online: prev?.online ?? false, ts: prev?.ts ?? msg.receivedAt, ...prev, health });
+        } else {
+          valid = isFwObject(msg.payload);
         }
-      } else if (channel === 'occupancy') {
+      } else if (route.vision === 'occupancy') {
         const o = parseOccupancy(msg.payload, msg.receivedAt);
         valid = !!o;
         if (o) {
@@ -204,12 +211,10 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
           aggregate('people', o.ts, o.count);
           if (!live.nodes.vision?.online) live.setNode('vision', { ...live.nodes.vision, online: true, ts: msg.receivedAt });
         }
-      } else if (channel === 'status') {
-        const last = msg.topic.split('/').pop();
-        const node = last === VISION_NODE ? VISION_NODE : resolveNodeId(last);
+      } else if (route.vision === 'status') {
         const s = parseStatus(msg.payload, msg.receivedAt);
-        valid = !!s && !!node;
-        if (s && node) live.setNode(node, s);
+        valid = !!s;
+        if (s) live.setNode(VISION_NODE, s);
       }
     }
 
@@ -234,20 +239,23 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
       const out = emptyHistory();
       const perNode: Record<string, Partial<Record<MetricKey, Point[]>>> = {};
       const sensors: Record<string, SensorEntry> = {};
+      const cfg = platform.settings().mqtt;
       for (const m of [...msgs].sort((a, b) => a.receivedAt - b.receivedAt)) {
-        if (channelOf(m.topic) === 'telemetry') {
-          const r = parseNodeTelemetry(m.topic, m.payload, m.receivedAt, (n) => sensors[n]?.telemetry);
-          if (!r) continue;
-          sensors[r.node] = { telemetry: r.telemetry, receivedAt: m.receivedAt };
+        const route = routeOf(m.topic, cfg);
+        if (route?.fw?.kind === 'telemetri') {
+          const { node } = route.fw;
+          const t = parseFwTelemetry(m.payload, node, m.receivedAt);
+          if (!t) continue;
+          sensors[node] = { telemetry: t, receivedAt: m.receivedAt };
           const room = combineNodes(sensorPackets(sensors), m.receivedAt)!;
-          const nh = (perNode[r.node] ??= {});
+          const nh = (perNode[node] ??= {});
           SENSOR_METRICS.forEach((k) => {
             const v = room[k];
             if (v !== undefined && Number.isFinite(v)) out[k].push({ t: room.ts, v });
-            const nv = r.telemetry[k];
-            if (nv !== undefined && Number.isFinite(nv)) (nh[k] ??= []).push({ t: r.telemetry.ts, v: nv });
+            const nv = t[k];
+            if (nv !== undefined && Number.isFinite(nv)) (nh[k] ??= []).push({ t: t.ts, v: nv });
           });
-        } else {
+        } else if (route?.vision === 'occupancy') {
           const o = parseOccupancy(m.payload, m.receivedAt);
           if (o) out.people.push({ t: o.ts, v: o.count });
         }
@@ -292,7 +300,7 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
     firstSeen.clear();
     for (const k of Object.keys(minuteBucket) as MetricKey[]) delete minuteBucket[k];
 
-    source = mode === 'mqtt' ? platform.createMqttSource(mqtt) : new SimulationDataSource(mqtt.prefix, mqtt.roomId);
+    source = mode === 'mqtt' ? platform.createMqttSource(mqtt) : new SimulationDataSource(mqtt);
     if (source.backfill) applyBackfill(source.backfill());
     else void restoreMinutely();
     source.start({

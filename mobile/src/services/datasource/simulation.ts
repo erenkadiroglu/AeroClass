@@ -1,16 +1,24 @@
+import { sensorTopics } from '@/domain/firmware';
 import { encodeVisionCommand, topics } from '@/domain/schema';
 import type { CameraState, VisionCommand } from '@/domain/types';
 import { SIM_NODES, SimulationEngine, type Scenario, type SimNode } from '@/services/simulation/engine';
 
-import type { Backfill, DataSource, DataSourceHandlers, RawMessage } from './types';
+import type { Backfill, DataSource, DataSourceHandlers, MqttConfig, RawMessage } from './types';
 
 const TELEMETRY_MS = 2000;
 const OCCUPANCY_MS = 3000;
 
 /**
- * Donanım yokken kullanılan veri kaynağı. Gerçek cihazların (üç ESP32 düğümü ve kişi sayım servisi)
- * göndereceği MQTT mesajlarının aynısını üretir; uygulamanın geri kalanı farkı görmez.
+ * Donanım yokken kullanılan veri kaynağı. Gerçek cihazların (üç ESP32 düğümü, yazılım FW 0.6, ve kişi sayım
+ * servisi) göndereceği MQTT mesajlarının aynısını aynı konulara üretir; uygulamanın geri kalanı farkı görmez.
  */
+
+/** Düğümlerin montaj rehberine göre sensörleri (yazılımın `saglik` mesajındaki adlarla) */
+const NODE_SENSORS: Record<SimNode, string[]> = {
+  sol: ['mq135', 'ds18b20', 'bh1750', 'inmp441'],
+  orta: ['dht11', 'ds18b20'],
+  sag: ['mq135', 'dht11', 'bh1750', 'inmp441'],
+};
 export class SimulationDataSource implements DataSource {
   readonly kind = 'simulation' as const;
   private engine = new SimulationEngine({ timeScale: 20 });
@@ -18,10 +26,12 @@ export class SimulationDataSource implements DataSource {
   private handlers?: DataSourceHandlers;
   private emit?: (topic: string, body: unknown) => void;
   private t;
+  private sensors;
   private paused = false;
 
-  constructor(prefix: string, roomId: string) {
-    this.t = topics(prefix, roomId);
+  constructor(cfg: Pick<MqttConfig, 'prefix' | 'roomId' | 'sensorRoot'>) {
+    this.t = topics(cfg.prefix, cfg.roomId);
+    this.sensors = sensorTopics(cfg.sensorRoot);
   }
 
   backfill(): Backfill {
@@ -39,7 +49,7 @@ export class SimulationDataSource implements DataSource {
     // Son 30 dakika: canlı akışla aynı motor ve hızda, 2 saniyede bir örnek
     const r = this.engine.history(900, TELEMETRY_MS / 1000, now - TELEMETRY_MS);
     const raw = (h: ReturnType<SimulationEngine['history']>) => [
-      ...SIM_NODES.flatMap((n) => h.nodes[n].map(toRaw(this.t.telemetryOf(n)))),
+      ...SIM_NODES.flatMap((n) => h.nodes[n].map(toRaw(this.sensors.of(n, 'telemetri')))),
       ...h.occupancy.map(toRaw(this.t.occupancy)),
     ];
     return { recent: raw(r), daily: raw(d) };
@@ -55,8 +65,11 @@ export class SimulationDataSource implements DataSource {
     // Gerçek bağlantıdaki gibi önce cihaz durumları (retained) gelir.
     setTimeout(() => {
       handlers.onConnection('online');
-      SIM_NODES.forEach((n, i) => emit(this.t.statusOf(n), this.nodeStatus(n, i)));
-      emit(this.t.statusOf('vision'), this.visionStatus());
+      SIM_NODES.forEach((n, i) => {
+        emit(this.sensors.of(n, 'durum'), this.nodeStatus(n, i));
+        emit(this.sensors.of(n, 'saglik'), { dugum: `${n}-01`, sensorler: Object.fromEntries(NODE_SENSORS[n].map((k) => [k, 'ok'])) });
+      });
+      emit(this.t.visionStatus, this.visionStatus());
       this.emitNodes(Date.now());
       if (this.counting()) emit(this.t.occupancy, this.engine.occupancyPayload());
     }, 350);
@@ -87,13 +100,16 @@ export class SimulationDataSource implements DataSource {
     return !(n === 'sag' && this.engine.state.scenario === 'node-lost');
   }
 
+  /** Yazılımın retained `durum` mesajı; düğüm kopunca broker LWT olarak `cevrimdisi` yayımlar. */
   private nodeStatus(n: SimNode, i: number) {
-    return this.nodeUp(n) ? { online: true, ip: `192.168.1.${41 + i}`, fw: '2.0.0-sim' } : { online: false };
+    return this.nodeUp(n)
+      ? { durum: 'cevrimici', rol: n, fw: '0.6.0-sim', ip: `192.168.137.${41 + i}`, baglanti: 'bulut' }
+      : { durum: 'cevrimdisi' };
   }
 
   private emitNodes(now: number) {
     const p = this.engine.nodePayloads(now);
-    SIM_NODES.forEach((n) => this.nodeUp(n) && this.emit?.(this.t.telemetryOf(n), p[n]));
+    SIM_NODES.forEach((n) => this.nodeUp(n) && this.emit?.(this.sensors.of(n, 'telemetri'), p[n]));
   }
 
   private cameraState(): CameraState {
@@ -116,7 +132,7 @@ export class SimulationDataSource implements DataSource {
     // Servisin komutu alıp durumunu bildirmesini taklit et.
     setTimeout(() => {
       this.paused = cmd.paused;
-      this.emit?.(this.t.statusOf('vision'), this.visionStatus());
+      this.emit?.(this.t.visionStatus, this.visionStatus());
     }, 400);
     return true;
   }
@@ -127,9 +143,9 @@ export class SimulationDataSource implements DataSource {
     this.engine.setScenario(s);
     const after = this.cameraState();
     // Kamera durumu değişince gerçek servis gibi retained durum mesajı gönderilir.
-    if (after !== before) this.emit?.(this.t.statusOf('vision'), this.visionStatus());
+    if (after !== before) this.emit?.(this.t.visionStatus, this.visionStatus());
     // Düğüm kopunca broker LWT'yi (çevrimdışı) yayımlar; geri gelince düğüm kendisi "çevrimiçi" yazar.
-    if (this.nodeUp('sag') !== sagBefore) this.emit?.(this.t.statusOf('sag'), this.nodeStatus('sag', 2));
+    if (this.nodeUp('sag') !== sagBefore) this.emit?.(this.sensors.of('sag', 'durum'), this.nodeStatus('sag', 2));
   }
 
   get scenario(): Scenario {

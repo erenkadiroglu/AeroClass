@@ -1,6 +1,7 @@
 import mqtt, { type MqttClient } from 'mqtt';
 
 import { explainMqttError } from '@/domain/broker';
+import { sensorTopics } from '@/domain/firmware';
 import { encodeVisionCommand, topics } from '@/domain/schema';
 import type { VisionCommand } from '@/domain/types';
 
@@ -9,17 +10,21 @@ import type { DataSource, DataSourceHandlers, MqttConfig } from './types';
 /**
  * Gerçek donanıma bağlanan veri kaynağı.
  *
- * Telefon MQTT broker'a WebSocket üzerinden bağlanır (ws:// veya wss://). ESP32 ve görüntü işleme
- * servisi aynı broker'a TCP (1883) ile bağlanıp sözleşmedeki başlıklara yayın yapar.
+ * Uygulama EMQX Cloud'a şifreli WebSocket (wss://, 8084) ile bağlanır. Üç ESP32 düğümü ve kişi sayım servisi
+ * aynı broker'a MQTT/TLS (8883) ile bağlanıp kendi konularına yayın yapar:
+ * - sensör düğümleri: `<sensorRoot>/#` (yazılımın şeması, bkz. `firmware.ts`)
+ * - kişi sayımı: `<prefix>/<roomId>/occupancy` ve `…/status/vision` (bkz. `schema.ts`)
  */
 export class MqttDataSource implements DataSource {
   readonly kind = 'mqtt' as const;
   private client?: MqttClient;
   private handlers?: DataSourceHandlers;
   private t;
+  private sensors;
 
   constructor(private cfg: MqttConfig) {
     this.t = topics(cfg.prefix, cfg.roomId);
+    this.sensors = sensorTopics(cfg.sensorRoot);
   }
 
   start(handlers: DataSourceHandlers) {
@@ -46,7 +51,7 @@ export class MqttDataSource implements DataSource {
 
     client.on('connect', () => {
       handlers.onConnection('online', this.cfg.url);
-      client.subscribe([this.t.telemetry, this.t.telemetryAll, this.t.occupancy, this.t.status], { qos: 0 }, (err) => {
+      client.subscribe([this.sensors.all, this.t.occupancy, this.t.visionStatus], { qos: 0 }, (err) => {
         if (err) handlers.onConnection('error', `Abonelik başarısız: ${err.message}`);
       });
     });

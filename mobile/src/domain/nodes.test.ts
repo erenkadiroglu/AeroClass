@@ -24,7 +24,7 @@ describe('düğüm adları', () => {
     assert.equal(resolveNodeId('aeroclass-sag'), 'sag');
     assert.equal(resolveNodeId('SAĞ'), 'sag');
     assert.equal(resolveNodeId('orta_2'), 'orta');
-    assert.equal(resolveNodeId('esp32-01'), 'esp32');
+    assert.equal(resolveNodeId('kamera-01'), 'kamera-01');
     assert.equal(resolveNodeId('solar'), 'solar');
     assert.equal(resolveNodeId(''), undefined);
   });
@@ -101,9 +101,10 @@ describe('düğüm listesi', () => {
     );
   });
 
-  it('eski tek düğümlü kurulumda yalnızca ESP32 gösterilir', () => {
-    const list = nodeSummaries({ esp32: { telemetry: tel({}), receivedAt: NOW } }, { esp32: { online: true, ts: NOW } });
-    assert.deepEqual(list.map((n) => n.label), ['ESP32']);
+  it('üç düğümün dışındaki bir kaynak listenin sonuna eklenir', () => {
+    const list = nodeSummaries({ ek: { telemetry: tel({}), receivedAt: NOW } }, { ek: { online: true, ts: NOW } });
+    assert.deepEqual(list.map((n) => n.label), ['Sol', 'Orta', 'Sağ', 'ek']);
+    assert.deepEqual(list.map((n) => n.state), ['waiting', 'waiting', 'waiting', 'online']);
   });
 });
 

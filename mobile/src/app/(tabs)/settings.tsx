@@ -10,7 +10,8 @@ import { Section } from '@/components/Section';
 import { Segmented } from '@/components/Segmented';
 import { Txt } from '@/components/Txt';
 import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
-import { brokerWarnings, EMQX_PLACEHOLDER } from '@/domain/broker';
+import { brokerWarnings, normalizeMqtt } from '@/domain/broker';
+import { DEFAULT_SENSOR_ROOT, FW_SCHEMA_VERSION, sensorTopics } from '@/domain/firmware';
 import { CONTRACT_VERSION, topics } from '@/domain/schema';
 import { THRESHOLD_FIELDS } from '@/domain/thresholds';
 import { currentScenario, setScenario } from '@/services/runtime';
@@ -18,20 +19,10 @@ import { SCENARIOS, type Scenario } from '@/services/simulation/engine';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import type { MqttConfig } from '@/services/datasource/types';
 import { useLive } from '@/store/live';
-import { DEFAULT_MQTT, useSettings } from '@/store/settings';
+import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 import { font, radius, space } from '@/theme/tokens';
 import { num } from '@/utils/format';
-
-const PRESETS: { label: string; url: string; hint: string }[] = [
-  {
-    label: 'EMQX Cloud',
-    url: `wss://${EMQX_PLACEHOLDER}:8084/mqtt`,
-    hint: 'Bulut broker; her yerden erişilir. Adresi konsoldan yazın, kullanıcı adı ve şifre zorunlu.',
-  },
-  { label: 'Yerel Mosquitto', url: 'ws://192.168.1.10:9001', hint: 'Sınıftaki bilgisayarda çalışır; telefon aynı Wi-Fi\'da olmalı.' },
-  { label: 'Deneme (HiveMQ)', url: DEFAULT_MQTT.url, hint: 'Herkese açık deneme sunucusu; yalnızca deneme için.' },
-];
 
 function Field({
   label,
@@ -142,6 +133,7 @@ export default function Settings() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(s.mqtt);
   const warnings = brokerWarnings(draft);
   const tp = topics(draft.prefix || 'aeroclass', draft.roomId || 'sinif-101');
+  const st = sensorTopics(draft.sensorRoot || DEFAULT_SENSOR_ROOT);
   const statusColor = connection === 'online' ? c.status.good : connection === 'error' || connection === 'offline' ? c.status.critical : c.status.warning;
 
   return (
@@ -197,30 +189,26 @@ export default function Settings() {
         </Section>
       ) : null}
 
-      <Section title="MQTT broker" hint="Telefon, broker'a WebSocket ile bağlanır (ws:// veya wss://)">
-        <View style={styles.presets}>
-          {PRESETS.map((p) => (
-            <Pressable
-              key={p.label}
-              onPress={() => setDraft((d) => ({ ...d, url: p.url }))}
-              accessibilityState={{ selected: draft.url === p.url }}
-              accessibilityRole="button"
-              accessibilityHint={p.hint}
-              style={[styles.preset, { borderColor: draft.url === p.url ? c.accent : c.line }]}
-            >
-              <Txt variant="smallStrong">{p.label}</Txt>
-              <Txt variant="micro" tone="faint">
-                {p.hint}
-              </Txt>
-            </Pressable>
-          ))}
-        </View>
+      <Section title="EMQX Cloud bağlantısı" hint="Uygulama EMQX'e şifreli WebSocket (wss://, port 8084) ile bağlanır">
         <Card>
           <View style={{ gap: space.md }}>
-            <Field label="Broker adresi" value={draft.url} onChangeText={(url) => setDraft((d) => ({ ...d, url: url.trim() }))} placeholder="wss://ADRES:8084/mqtt" />
+            <Field
+              label="Broker adresi"
+              value={draft.url}
+              onChangeText={(url) => setDraft((d) => ({ ...d, url: url.trim() }))}
+              placeholder="wss://ADRES:8084/mqtt"
+              hint="EMQX konsolu › Overview › MQTT Address. Örnek: wss://xxxxxxxx.ala.eu-central-1.emqxsl.com:8084/mqtt"
+            />
+            <Field
+              label="Sensör konu kökü (3 ESP32)"
+              value={draft.sensorRoot}
+              onChangeText={(sensorRoot) => setDraft((d) => ({ ...d, sensorRoot: sensorRoot.trim() }))}
+              placeholder={DEFAULT_SENSOR_ROOT}
+              hint="Düğüm yazılımındaki MQTT_KOK/SINIF_ID"
+            />
             <View style={{ flexDirection: 'row', gap: space.md }}>
               <View style={{ flex: 1 }}>
-                <Field label="Konu öneki" value={draft.prefix} onChangeText={(prefix) => setDraft((d) => ({ ...d, prefix: prefix.trim() }))} />
+                <Field label="Kişi sayımı öneki" value={draft.prefix} onChangeText={(prefix) => setDraft((d) => ({ ...d, prefix: prefix.trim() }))} />
               </View>
               <View style={{ flex: 1 }}>
                 <Field label="Sınıf kimliği" value={draft.roomId} onChangeText={(roomId) => setDraft((d) => ({ ...d, roomId: roomId.trim() }))} />
@@ -245,15 +233,12 @@ export default function Settings() {
                 Dinlenen başlıklar
               </Txt>
               <Txt variant="micro" tabular>
-                {tp.telemetryAll}
-                {'  ← sol, orta, sag'}
-                {'\n'}
-                {tp.telemetry}
-                {'  ← eski tek düğüm (v1)'}
+                {st.all}
+                {'  ← Sol, Orta, Sağ düğümleri'}
                 {'\n'}
                 {tp.occupancy}
                 {'\n'}
-                {tp.status}
+                {tp.visionStatus}
               </Txt>
               <Txt variant="micro" tone="dim" style={{ marginTop: 4 }}>
                 Gönderilen komutlar
@@ -270,7 +255,7 @@ export default function Settings() {
                   icon="lan-connect"
                   label={s.source === 'mqtt' ? 'Kaydet ve bağlan' : 'Kaydet ve canlı moda geç'}
                   onPress={() => {
-                    s.setMqtt(draft);
+                    s.setMqtt(normalizeMqtt(draft));
                     s.setSource('mqtt');
                   }}
                 />
@@ -382,9 +367,11 @@ export default function Settings() {
           </View>
           <View style={[styles.about, { borderTopColor: c.line }]}>
             <Txt variant="small" tone="dim">
-              Veri sözleşmesi
+              Veri şeması
             </Txt>
-            <Txt variant="smallStrong">v{CONTRACT_VERSION}</Txt>
+            <Txt variant="smallStrong">
+              Düğümler FW {FW_SCHEMA_VERSION} · Kişi sayımı v{CONTRACT_VERSION}
+            </Txt>
           </View>
           <View style={[styles.about, { borderTopColor: c.line }]}>
             <Txt variant="small" tone="dim">
@@ -404,8 +391,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 10, fontSize: 15 },
   topics: { borderRadius: radius.md, padding: space.md, gap: 2 },
-  presets: { gap: space.sm },
-  preset: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
   warn: { borderRadius: radius.md, padding: space.md, gap: space.sm },
   warnRow: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1 },

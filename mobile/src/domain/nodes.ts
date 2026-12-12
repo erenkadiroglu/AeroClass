@@ -3,9 +3,9 @@ import type { NodeStatus, Telemetry } from './types';
 /**
  * Sınıftaki sensör düğümleri ve düğümlerden gelen ölçümlerin tek bir "sınıf değerine" dönüştürülmesi.
  *
- * Her ESP32 düğümü kendi başlığına (`telemetry/<düğüm>`) yalnızca kendi sensörlerini gönderir. Uygulama her
- * düğümün son paketini ayrı tutar ve sınıf değerini alan adına göre hesaplar; hangi sensörün hangi düğümde
- * olduğunu bilmesi gerekmez. Bir sensör başka düğüme taşınsa da kod değişmez.
+ * Her ESP32 düğümü kendi konusuna (`<kök>/sol-01/telemetri` …) yalnızca kendi sensörlerini gönderir (bkz.
+ * `firmware.ts`). Uygulama her düğümün son paketini ayrı tutar ve sınıf değerini alan adına göre hesaplar; hangi
+ * sensörün hangi düğümde olduğunu bilmesi gerekmez. Bir sensör başka düğüme taşınsa da kod değişmez.
  */
 
 export interface SensorNodeDef {
@@ -24,8 +24,6 @@ export const SENSOR_NODES: readonly SensorNodeDef[] = [
   { id: 'sag', label: 'Sağ', position: 'right', sensors: ['BH1750 ışık', 'DHT11 sıcaklık/nem', 'INMP441 ses', 'MQ-135 hava'] },
 ];
 
-/** v1 sözleşmesindeki tek düğüm (`telemetry`, `status/esp32`) */
-export const LEGACY_NODE = 'esp32';
 export const VISION_NODE = 'vision';
 
 /** Bu süredir veri göndermeyen düğümün ölçümleri sınıf değerine katılmaz. */
@@ -41,8 +39,8 @@ function fold(s: string): string {
 }
 
 /**
- * Başlıktaki ya da paketteki düğüm adını standart biçime getirir:
- * `sol`, `Sol-01`, `aeroclass-sol`, `SAĞ`, `sag_2` → `sol` / `sag`. Bilinmeyen adlar sadeleştirilip korunur.
+ * Konudaki ya da paketteki düğüm adını standart biçime getirir:
+ * `sol-01`, `Sol`, `aeroclass-sol`, `SAĞ`, `sag_2` → `sol` / `sag`. Bilinmeyen adlar sadeleştirilip korunur.
  */
 export function resolveNodeId(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
@@ -50,13 +48,11 @@ export function resolveNodeId(raw: string | undefined): string | undefined {
   for (const n of SENSOR_NODES) {
     if (s === n.id || new RegExp(`^${n.id}(?![a-z])`).test(s)) return n.id;
   }
-  if (/^esp32(?![a-z])/.test(s)) return LEGACY_NODE;
   const clean = s.replace(/[^a-z0-9-]/g, '').slice(0, 24);
   return clean || undefined;
 }
 
 export function nodeLabel(id: string): string {
-  if (id === LEGACY_NODE) return 'ESP32';
   if (id === VISION_NODE) return 'Kişi sayımı';
   return SENSOR_NODES.find((n) => n.id === id)?.label ?? id;
 }
@@ -114,7 +110,8 @@ export function combineNodes(packets: NodePacket[], now: number, freshMs = NODE_
   const co2Ready = use.filter((t) => finite(t.co2) && !t.warmup).map((t) => t.co2);
   const co2Warm = use.filter((t) => finite(t.co2) && t.warmup).map((t) => t.co2);
   const co2 = co2Ready.length ? max(co2Ready) : max(co2Warm);
-  const warmup = co2Ready.length ? false : co2Warm.length ? true : undefined;
+  // Yazılım ısınma süresince CO₂'yi null gönderir; değer olmasa da "ısınıyor" bilgisi korunur.
+  const warmup = co2Ready.length ? false : co2Warm.length || use.some((t) => t.warmup) ? true : undefined;
 
   const windowLists = use.map((t) => t.windows).filter((w): w is boolean[] => !!w);
   const windows = windowLists.length ? windowLists.flat() : undefined;
@@ -149,25 +146,25 @@ export interface NodeSummary {
   state: 'online' | 'offline' | 'waiting';
   telemetry?: Telemetry;
   receivedAt?: number;
+  /** Son durum mesajı (yazılım sürümü, IP, bağlantı türü, sensör sağlığı) */
+  status?: NodeStatus;
 }
 
-/**
- * Gösterilecek düğüm listesi. Beklenen üç düğüm her zaman listelenir (gelmeyen "bekleniyor" görünür); eski tek
- * düğümlü kurulum (`esp32`) yalnızca kullanılıyorsa ve yeni düğümlerden hiçbiri veri göndermiyorsa gösterilir.
- */
+/** Gösterilecek düğüm listesi. Beklenen üç düğüm her zaman listelenir (gelmeyen "bekleniyor" görünür). */
 export function nodeSummaries(
   sensors: Record<string, { telemetry: Telemetry; receivedAt: number }>,
   status: Record<string, NodeStatus | undefined>,
 ): NodeSummary[] {
-  const ids = new Set<string>([...Object.keys(sensors), ...Object.keys(status).filter((k) => k !== VISION_NODE)]);
-  const known = SENSOR_NODES.some((n) => ids.has(n.id));
-  if (!(ids.has(LEGACY_NODE) && !known)) SENSOR_NODES.forEach((n) => ids.add(n.id));
-  if (known) ids.delete(LEGACY_NODE);
+  const ids = new Set<string>([
+    ...SENSOR_NODES.map((n) => n.id),
+    ...Object.keys(sensors),
+    ...Object.keys(status).filter((k) => k !== VISION_NODE),
+  ]);
   return [...ids].sort(compareNodes).map((id) => {
     const s = sensors[id];
     const st = status[id];
     const state: NodeSummary['state'] = st?.online ? 'online' : st || s ? 'offline' : 'waiting';
-    return { id, label: nodeLabel(id), def: nodeDef(id), state, telemetry: s?.telemetry, receivedAt: s?.receivedAt };
+    return { id, label: nodeLabel(id), def: nodeDef(id), state, telemetry: s?.telemetry, receivedAt: s?.receivedAt, status: st };
   });
 }
 

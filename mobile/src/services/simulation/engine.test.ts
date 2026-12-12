@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { parseFwTelemetry } from '../../domain/firmware';
 import { combineNodes } from '../../domain/nodes';
-import { parseOccupancy, parseTelemetry } from '../../domain/schema';
+import { parseOccupancy } from '../../domain/schema';
 import { SIM_NODES, SimulationEngine } from './engine';
 
 describe('simülasyon motoru', () => {
-  it('sözleşmeye uygun mesajlar üretir', () => {
+  it('düğüm yazılımının şemasına uygun mesajlar üretir', () => {
     const e = new SimulationEngine({ seed: 1 });
     for (let i = 0; i < 200; i++) {
       e.step(2);
       const p = e.nodePayloads();
-      for (const n of SIM_NODES) assert.ok(parseTelemetry(JSON.stringify(p[n])), `${n} telemetrisi geçersiz`);
+      for (const n of SIM_NODES) assert.ok(parseFwTelemetry(JSON.stringify(p[n]), n), `${n} telemetrisi geçersiz`);
       assert.ok(parseOccupancy(JSON.stringify(e.occupancyPayload())), 'kişi sayımı geçersiz');
     }
   });
@@ -35,12 +36,20 @@ describe('simülasyon motoru', () => {
 
   it('her düğüm yalnızca montaj rehberindeki sensörlerini gönderir (kapı ve fan yok)', () => {
     const p = new SimulationEngine({ seed: 4 }).nodePayloads();
-    const meta = ['device', 'node', 'rssi', 'ts', 'uptime', 'v'];
+    const meta = ['ts', 'sira', 'sinif', 'dugum', 'rol', 'gonderim', 'konfor', 'uyarilar', 'arizalar', 'rssi', 'calisma_s'];
     const keys = (o: object) => Object.keys(o).filter((k) => !meta.includes(k)).sort();
-    assert.deepEqual(keys(p.sol), ['co2', 'lux', 'noise', 'noisePeak', 'roomTemp', 'warmup', 'windows']);
-    assert.deepEqual(keys(p.orta), ['ductTemp', 'hum', 'temp']);
-    assert.deepEqual(keys(p.sag), ['co2', 'hum', 'lux', 'noise', 'noisePeak', 'temp', 'warmup']);
-    assert.equal(p.sol.windows.length, 2);
+    assert.deepEqual(keys(p.sol), ['dis_sicaklik_c', 'hava', 'isik_lux', 'pencere_1_acik', 'pencere_2_acik', 'ses']);
+    assert.deepEqual(keys(p.orta), ['ic', 'menfez_sicaklik_c', 'sinif_durumu']);
+    assert.deepEqual(keys(p.sag), ['hava', 'ic', 'isik_lux', 'ses']);
+  });
+
+  it('MQ-135 ısınırken CO₂ yerine null gönderir (gerçek yazılım gibi)', () => {
+    const e = new SimulationEngine({ seed: 8 });
+    const first = e.nodePayloads();
+    assert.equal(first.sol.hava.eco2_ppm, null);
+    assert.equal(first.sol.hava.isinma_tamam, false);
+    e.step(30);
+    assert.equal(typeof e.nodePayloads().sol.hava.eco2_ppm, 'number');
   });
 
   it('üç düğümün birleşimi tüm sınıf ölçümlerini verir', () => {
@@ -48,7 +57,7 @@ describe('simülasyon motoru', () => {
     e.step(30);
     const p = e.nodePayloads(1_000_000);
     const room = combineNodes(
-      SIM_NODES.map((n) => ({ node: n, telemetry: parseTelemetry(JSON.stringify(p[n]), 1_000_000)!, receivedAt: 1_000_000 })),
+      SIM_NODES.map((n) => ({ node: n, telemetry: parseFwTelemetry(JSON.stringify(p[n]), n, 1_000_000)!, receivedAt: 1_000_000 })),
       1_000_000,
     )!;
     for (const k of ['co2', 'temp', 'hum', 'noise', 'lux'] as const) assert.ok(Number.isFinite(room[k]), k);

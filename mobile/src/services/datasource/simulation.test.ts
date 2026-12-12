@@ -1,16 +1,49 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { DEFAULT_SENSOR_ROOT, parseFwStatus, parseFwTelemetry } from '@/domain/firmware';
 import { parseStatus } from '@/domain/schema';
 
 import { SimulationDataSource } from './simulation';
 import type { RawMessage } from './types';
 
+const CFG = { prefix: 'aeroclass', roomId: 'sinif-101', sensorRoot: DEFAULT_SENSOR_ROOT };
+
+describe('simülasyon: düğüm mesajları', () => {
+  it('üç düğüm gerçek yazılımın konularına ve şemasına göre yayın yapar', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+    const msgs: RawMessage[] = [];
+    const src = new SimulationDataSource(CFG);
+    src.start({ onMessage: (m) => msgs.push(m), onConnection: () => {} });
+    t.mock.timers.tick(400);
+    for (const [node, id] of [['sol', 'sol-01'], ['orta', 'orta-01'], ['sag', 'sag-01']] as const) {
+      const tel = msgs.find((m) => m.topic === `${DEFAULT_SENSOR_ROOT}/${id}/telemetri`);
+      assert.ok(tel && parseFwTelemetry(tel.payload, node), `${node} telemetrisi`);
+      const st = msgs.find((m) => m.topic === `${DEFAULT_SENSOR_ROOT}/${id}/durum`);
+      assert.equal(st && parseFwStatus(st.payload)?.online, true, `${node} durumu`);
+      assert.ok(msgs.some((m) => m.topic === `${DEFAULT_SENSOR_ROOT}/${id}/saglik`), `${node} sağlık tablosu`);
+    }
+    src.stop();
+  });
+
+  it('"Sağ düğüm koptu" senaryosunda LWT gibi çevrimdışı yayımlar', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+    const msgs: RawMessage[] = [];
+    const src = new SimulationDataSource(CFG);
+    src.start({ onMessage: (m) => msgs.push(m), onConnection: () => {} });
+    t.mock.timers.tick(400);
+    src.setScenario('node-lost');
+    const last = msgs.filter((m) => m.topic.endsWith('/sag-01/durum')).at(-1)!;
+    assert.equal(parseFwStatus(last.payload)?.online, false);
+    src.stop();
+  });
+});
+
 describe('simülasyon: sayımı duraklatma', () => {
   it('komutu gönderir, servis gibi onaylar ve duraklatılınca sayı yayımlamaz', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
     const msgs: RawMessage[] = [];
-    const src = new SimulationDataSource('aeroclass', 'sinif-101');
+    const src = new SimulationDataSource(CFG);
     src.start({ onMessage: (m) => msgs.push(m), onConnection: () => {} });
     t.mock.timers.tick(400);
     assert.ok(msgs.some((m) => m.topic.endsWith('/occupancy')), 'başlangıçta sayı gelir');
@@ -35,6 +68,6 @@ describe('simülasyon: sayımı duraklatma', () => {
   });
 
   it('başlatılmadan komut gönderilemez', () => {
-    assert.equal(new SimulationDataSource('aeroclass', 'sinif-101').sendVisionCommand({ paused: true }), false);
+    assert.equal(new SimulationDataSource(CFG).sendVisionCommand({ paused: true }), false);
   });
 });

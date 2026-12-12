@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import { brokerWarnings, EMQX_PLACEHOLDER } from '@/domain/broker';
+import { brokerWarnings, normalizeMqtt } from '@/domain/broker';
+import { DEFAULT_SENSOR_ROOT, FW_SCHEMA_VERSION, sensorTopics } from '@/domain/firmware';
 import { CONTRACT_VERSION, topics } from '@/domain/schema';
 import { THRESHOLD_FIELDS } from '@/domain/thresholds';
 import type { MqttConfig } from '@/services/datasource/types';
@@ -12,16 +13,6 @@ import { Icon } from '~/components/Icon';
 import { connectionColor, connectionLabel, Section, Segmented } from '~/components/ui';
 import { currentScenario, requestNotificationPermission, setScenario } from '~/services/runtime';
 import { useSettings } from '~/store/settings';
-
-/** Mobil uygulamadaki ön ayarlarla aynı. */
-const PRESETS: { label: string; url: string; hint: string }[] = [
-  {
-    label: 'EMQX Cloud',
-    url: `wss://${EMQX_PLACEHOLDER}:8084/mqtt`,
-    hint: 'Bulut broker; her yerden erişilir. Adresi konsoldan yazın, kullanıcı adı ve şifre zorunlu.',
-  },
-  { label: 'Yerel Mosquitto', url: 'ws://localhost:9001', hint: 'Sınıftaki bilgisayarda çalışır. Başka bilgisayardaysa onun IP adresini yazın.' },
-];
 
 function Stepper({ label, value, unit, step, min, max, onChange }: { label: string; value: number; unit: string; step: number; min: number; max: number; onChange: (v: number) => void }) {
   const set = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v * 10) / 10)));
@@ -74,6 +65,7 @@ export function Settings() {
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(s.mqtt);
   const tp = topics(draft.prefix || 'aeroclass', draft.roomId || 'sinif-101');
+  const st = sensorTopics(draft.sensorRoot || DEFAULT_SENSOR_ROOT);
   const insecureWs = location.protocol === 'https:' && draft.url.startsWith('ws://');
   const warnings = brokerWarnings(draft);
 
@@ -136,30 +128,29 @@ export function Settings() {
             </Section>
           ) : null}
 
-          <Section title="MQTT broker" hint="Tarayıcı broker'a WebSocket ile bağlanır (ws:// veya wss://). Mobil uygulamayla aynı değerleri kullanın.">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              {PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  className="card"
-                  onClick={() => setDraft((d) => ({ ...d, url: p.url }))}
-                  aria-pressed={draft.url === p.url}
-                  style={{ padding: 12, textAlign: 'left', borderColor: draft.url === p.url ? 'var(--accent)' : undefined }}
-                >
-                  <div className="t-small strong">{p.label}</div>
-                  <div className="t-micro faint">{p.hint}</div>
-                </button>
-              ))}
-            </div>
+          <Section title="EMQX Cloud bağlantısı" hint="Tarayıcı EMQX'e şifreli WebSocket (wss://, port 8084) ile bağlanır. Mobil uygulamayla aynı değerleri kullanın.">
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <Field label="Broker adresi" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value.trim() })} placeholder="wss://adres.emqxsl.com:8084/mqtt" />
+              <Field
+                label="Broker adresi"
+                value={draft.url}
+                onChange={(e) => setDraft({ ...draft, url: e.target.value.trim() })}
+                placeholder="wss://ADRES:8084/mqtt"
+                hint="EMQX konsolu › Overview › MQTT Address. Örnek: wss://xxxxxxxx.ala.eu-central-1.emqxsl.com:8084/mqtt"
+              />
+              <Field
+                label="Sensör konu kökü (3 ESP32)"
+                value={draft.sensorRoot}
+                onChange={(e) => setDraft({ ...draft, sensorRoot: e.target.value.trim() })}
+                placeholder={DEFAULT_SENSOR_ROOT}
+                hint="Düğüm yazılımındaki MQTT_KOK/SINIF_ID"
+              />
               {insecureWs ? (
                 <span className="t-micro" style={{ color: 'var(--serious)' }}>
                   Sayfa https üzerinden açıldığı için tarayıcı şifresiz ws:// bağlantısını engelleyebilir. Paneli http ile açın ya da wss:// kullanın.
                 </span>
               ) : null}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <Field label="Konu öneki" value={draft.prefix} onChange={(e) => setDraft({ ...draft, prefix: e.target.value.trim() })} />
+                <Field label="Kişi sayımı öneki" value={draft.prefix} onChange={(e) => setDraft({ ...draft, prefix: e.target.value.trim() })} />
                 <Field label="Sınıf kimliği" value={draft.roomId} onChange={(e) => setDraft({ ...draft, roomId: e.target.value.trim() })} />
                 <Field label="Kullanıcı adı (EMQX Cloud'da zorunlu)" value={draft.username ?? ''} onChange={(e) => setDraft({ ...draft, username: e.target.value })} />
                 <Field
@@ -184,13 +175,11 @@ export function Settings() {
               <div style={{ background: 'var(--raised)', borderRadius: 10, padding: 12 }}>
                 <div className="t-micro dim">Dinlenen başlıklar</div>
                 <div className="mono" style={{ lineHeight: 1.6 }}>
-                  {tp.telemetryAll} <span className="faint">← sol, orta, sag</span>
-                  <br />
-                  {tp.telemetry} <span className="faint">← eski tek düğüm (v1)</span>
+                  {st.all} <span className="faint">← Sol, Orta, Sağ düğümleri</span>
                   <br />
                   {tp.occupancy}
                   <br />
-                  {tp.status}
+                  {tp.visionStatus}
                 </div>
                 <div className="t-micro dim" style={{ marginTop: 6 }}>
                   Gönderilen komutlar (sayımı duraklat / sürdür)
@@ -207,7 +196,7 @@ export function Settings() {
                   className="btn primary"
                   style={{ flex: 1 }}
                   onClick={() => {
-                    s.setMqtt({ ...draft, prefix: draft.prefix || 'aeroclass', roomId: draft.roomId || 'sinif-101' });
+                    s.setMqtt(normalizeMqtt(draft));
                     s.setSource('mqtt');
                   }}
                 >
@@ -290,7 +279,7 @@ export function Settings() {
                 iki pencere), kamera ile anonim kişi sayımı ve EMQX Cloud (MQTT) üzerinden gerçek zamanlı izleme.
               </div>
               <AboutRow label="Sürüm" value={__APP_VERSION__} />
-              <AboutRow label="Veri sözleşmesi" value={`v${CONTRACT_VERSION}`} />
+              <AboutRow label="Veri şeması" value={`Düğümler FW ${FW_SCHEMA_VERSION} · Kişi sayımı v${CONTRACT_VERSION}`} />
               <AboutRow label="Web paneli" value="Emine KOCA" />
             </div>
           </Section>

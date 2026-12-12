@@ -69,6 +69,7 @@ const emptyStats = (): Record<Channel, ChannelStats> => ({
   telemetry: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
   occupancy: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
   status: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
+  event: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
   command: { count: 0, bytes: 0, invalid: 0, lastTs: 0, recent: [] },
 });
 

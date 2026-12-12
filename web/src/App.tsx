@@ -51,7 +51,7 @@ function useRuntime() {
   useEffect(() => {
     startRuntime();
     return stopRuntime;
-  }, [source, mqtt.url, mqtt.username, mqtt.password, mqtt.prefix, mqtt.roomId]);
+  }, [source, mqtt.url, mqtt.username, mqtt.password, mqtt.prefix, mqtt.roomId, mqtt.sensorRoot]);
   useEffect(() => refreshEvaluation(), [thresholds]);
 }
 

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { brokerWarnings, explainMqttError, parseBrokerUrl } from './broker';
+import { brokerWarnings, EMQX_TEMPLATE_URL, explainMqttError, isPublicTestBroker, normalizeMqtt, parseBrokerUrl } from './broker';
+import { DEFAULT_SENSOR_ROOT } from './firmware';
 
-const cfg = (url: string, username = '') => ({ url, username, password: '', prefix: 'aeroclass', roomId: 'sinif-101' });
+const cfg = (url: string, username = '') => ({ url, username, password: '', prefix: 'aeroclass', roomId: 'sinif-101', sensorRoot: DEFAULT_SENSOR_ROOT });
 const EMQX = 'wss://k1a2b3c4.ala.eu-central-1.emqxsl.com:8084/mqtt';
 
 describe('brokerWarnings', () => {
@@ -15,8 +16,8 @@ describe('brokerWarnings', () => {
     assert.deepEqual(brokerWarnings(cfg('ws://192.168.0.20:9001', '')), []);
   });
 
-  it('hazır ayardaki ADRES doldurulmadıysa söyler', () => {
-    assert.match(brokerWarnings(cfg('wss://ADRES:8084/mqtt', 'app'))[0]!, /Overview › Address/);
+  it('şablondaki ADRES doldurulmadıysa söyler', () => {
+    assert.match(brokerWarnings(cfg(EMQX_TEMPLATE_URL, 'app'))[0]!, /Overview › MQTT Address/);
   });
 
   it('EMQX Cloud için yaygın hataları yakalar', () => {
@@ -31,8 +32,19 @@ describe('brokerWarnings', () => {
     assert.match(brokerWarnings(cfg('mqtts://k1.emqxsl.com:8883', 'app'))[0]!, /WebSocket/);
   });
 
-  it('herkese açık deneme sunucusunu işaretler', () => {
-    assert.ok(brokerWarnings(cfg('wss://broker.hivemq.com:8884/mqtt')).some((x) => /Herkese açık/.test(x)));
+  it('herkese açık deneme sunucusunu (eski varsayılan HiveMQ) işaretler', () => {
+    assert.ok(brokerWarnings(cfg('wss://broker.hivemq.com:8884/mqtt')).some((x) => /herkese açık/.test(x)));
+    assert.equal(isPublicTestBroker('wss://broker.hivemq.com:8884/mqtt'), true);
+    assert.equal(isPublicTestBroker(EMQX), false);
+  });
+
+  it('kaydederken boş konu alanlarını varsayılanlarla doldurur, kökün sonundaki /# işaretini atar', () => {
+    const n = normalizeMqtt({ ...cfg(` ${EMQX} `, 'app'), prefix: '', roomId: ' ', sensorRoot: 'aeroforge/aeroclass/d101/#' });
+    assert.equal(n.url, EMQX);
+    assert.equal(n.prefix, 'aeroclass');
+    assert.equal(n.roomId, 'sinif-101');
+    assert.equal(n.sensorRoot, 'aeroforge/aeroclass/d101');
+    assert.equal(normalizeMqtt({ ...cfg(EMQX), sensorRoot: '' }).sensorRoot, DEFAULT_SENSOR_ROOT);
   });
 
   it("internetteki broker'a şifresiz bağlantıyı uyarır", () => {

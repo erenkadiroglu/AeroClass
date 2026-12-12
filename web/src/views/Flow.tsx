@@ -54,8 +54,8 @@ const CHAINS: Record<'occupancy' | 'command', Pt[]> = {
   ],
 };
 
-const CHANNEL_LABEL: Record<Channel, string> = { telemetry: 'Sensör', occupancy: 'Kişi sayımı', status: 'Cihaz durumu', command: 'Komut' };
-const CHANNEL_ICON: Record<Channel, string> = { telemetry: 'chip', occupancy: 'cctv', status: 'lan-connect', command: 'console-line' };
+const CHANNEL_LABEL: Record<Channel, string> = { telemetry: 'Sensör', occupancy: 'Kişi sayımı', status: 'Cihaz durumu', event: 'Olay / özet', command: 'Komut' };
+const CHANNEL_ICON: Record<Channel, string> = { telemetry: 'chip', occupancy: 'cctv', status: 'lan-connect', event: 'bell-outline', command: 'console-line' };
 
 const rate = (s: ChannelStats, now: number) => s.recent.filter((t) => now - t < 10_000).length / 10;
 const pathOf = (pts: Pt[]) => pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${y}`).join('');
@@ -225,7 +225,7 @@ const MessageRow = memo(function MessageRow({ m }: { m: FlowMessage }) {
 });
 
 type Filter = 'all' | Channel;
-const FILTERS: Filter[] = ['all', 'telemetry', 'occupancy', 'status', 'command'];
+const FILTERS: Filter[] = ['all', 'telemetry', 'occupancy', 'status', 'event', 'command'];
 
 export function Flow() {
   const now = useNow(1000);

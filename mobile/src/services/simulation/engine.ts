@@ -102,7 +102,6 @@ export interface EngineOptions {
   seed?: number;
   /** Gerçek 1 saniyede geçen simülasyon saniyesi. 20 → 40 dk'lık ders 2 dakikada biter. */
   timeScale?: number;
-  device?: string;
   /** Başlangıç saati (gün içindeki saniye). Varsayılan: gerçek saat. */
   startClock?: number;
 }
@@ -111,12 +110,12 @@ export class SimulationEngine {
   readonly state: SimState;
   private rand: () => number;
   private timeScale: number;
-  private device: string;
+  /** Yazılımdaki `sira` sayacı (mesaj kaybını anlamak için) */
+  private seq = 0;
 
   constructor(opts: EngineOptions = {}) {
     this.rand = mulberry32(opts.seed ?? Date.now());
     this.timeScale = opts.timeScale ?? 20;
-    this.device = opts.device ?? 'esp32-sim';
     const d = new Date();
     this.state = {
       clock: opts.startClock ?? d.getHours() * 3600 + d.getMinutes() * 60,
@@ -291,59 +290,97 @@ export class SimulationEngine {
   }
 
   /**
-   * Üç sensör düğümünün `telemetry/<düğüm>` başlığına gönderdiği ham mesajlar. Her düğüm montaj rehberindeki
-   * sensörlerini gönderir; aynı büyüklüğü ölçen iki düğüm arasında gerçekçi küçük farklar vardır (pencere
-   * tarafı daha aydınlık, MQ-135'ler birbirinden biraz farklı okur…).
+   * Üç sensör düğümünün `<kök>/<düğüm>-01/telemetri` konusuna gönderdiği ham mesajlar, gerçek yazılımın (FW 0.6)
+   * şemasında. Her düğüm montaj rehberindeki sensörlerini gönderir; aynı büyüklüğü ölçen iki düğüm arasında
+   * gerçekçi küçük farklar vardır (pencere tarafı daha aydınlık, MQ-135'ler birbirinden biraz farklı okur…).
+   * Düğümlerin kendi hesapladıkları (hissedilen sıcaklık, ses etkinliği, havalandırma önerisi) da üretilir.
    */
   nodePayloads(now = Date.now()) {
     const s = this.state;
     const r = this.rand;
     const r1 = (v: number) => Math.round(v * 10) / 10;
+    const r2 = (v: number) => Math.round(v * 100) / 100;
     const jitter = (amp: number) => (r() - 0.5) * 2 * amp;
     const ts = Math.round(now / 1000);
-    const uptime = Math.round(s.uptime);
-    const warmup = s.uptime < 20; // simülasyonda MQ-135 ısınması kısa tutulur
+    const calisma_s = Math.round(s.uptime);
+    const warm = s.uptime >= 20; // simülasyonda MQ-135 ısınması kısa tutulur (gerçekte 3 dk)
+    this.seq += 1;
+    const head = (rol: SimNode) => ({ ts, sira: this.seq, sinif: 'd101', dugum: `${rol}-01`, rol, gonderim: 'kalp' });
+    const activity = s.noise < 40 ? 'sessiz' : s.noise > 65 ? 'hareketli' : 'ders';
+    const ses = (db: number) => ({ db_spl_tahmini: r1(db), kalibrasyon: 'otomatik', etkinlik: activity });
+    const hava = (ppm: number) => ({
+      eco2_ppm: warm ? Math.round(ppm) : null,
+      isinma_tamam: warm,
+      kalibrasyon_gerekli: false,
+      kalibrasyon: 'otomatik',
+      kirlilik_orani: warm ? r2(ppm / 420) : null,
+    });
+    const airClass = (ppm: number) => (ppm < 800 ? 'iyi' : ppm <= 1200 ? 'orta' : 'kotu');
+    const feels = (t: number, h: number) => r1(t + (h - 40) * 0.04);
+
+    const solCo2 = s.co2 + 18 + jitter(6);
+    const sagCo2 = s.co2 - 12 + jitter(6);
+    const solLux = Math.round(Math.max(0, s.lux * 1.08 + jitter(4)));
+    const sagLux = Math.round(Math.max(0, s.lux * 0.92 + jitter(4)));
+    const ortaT = r1(s.temp + jitter(0.1));
+    const ortaH = Math.round(s.hum + jitter(0.6));
+    const sagT = r1(s.temp + 0.3 + jitter(0.1));
+    const sagH = Math.round(s.hum - 1 + jitter(0.6));
+    const roomCo2 = Math.max(solCo2, sagCo2);
+    const open = s.windows.some(Boolean);
+    const havalandirma = !warm
+      ? 'veri_yok'
+      : open
+        ? roomCo2 < 700
+          ? 'kapatilabilir'
+          : 'havalandiriliyor'
+        : roomCo2 > 1200
+          ? 'pencere_acin'
+          : 'gerek_yok';
+
     return {
       sol: {
-        v: 2,
-        node: 'sol',
-        device: `${this.device}-sol`,
-        ts,
-        lux: Math.round(Math.max(0, s.lux * 1.08 + jitter(4))),
-        roomTemp: r1(s.temp + 0.2 + jitter(0.05)),
-        windows: [...s.windows],
-        noise: r1(s.noise + jitter(1.2)),
-        noisePeak: r1(s.noisePeak + jitter(1)),
-        co2: Math.round(s.co2 + 18 + jitter(6)),
-        warmup,
+        ...head('sol'),
+        dis_sicaklik_c: r1(s.temp + 0.2 + jitter(0.05)),
+        isik_lux: solLux,
+        ses: ses(s.noise + jitter(1.2)),
+        hava: hava(solCo2),
+        pencere_1_acik: s.windows[0],
+        pencere_2_acik: s.windows[1],
+        konfor: { hava_sinifi: airClass(solCo2), genel: 'rahat' },
+        uyarilar: [],
+        arizalar: [],
         rssi: -54 - Math.round(r() * 6),
-        uptime,
+        calisma_s,
       },
       orta: {
-        v: 2,
-        node: 'orta',
-        device: `${this.device}-orta`,
-        ts,
-        temp: r1(s.temp + jitter(0.1)),
-        hum: Math.round(s.hum + jitter(0.6)),
-        ductTemp: r1(s.ductTemp),
+        ...head('orta'),
+        ic: { sicaklik_c: ortaT, nem_yuzde: ortaH },
+        menfez_sicaklik_c: r1(s.ductTemp),
+        konfor: { hissedilen_c: feels(ortaT, ortaH), hava_sinifi: airClass(roomCo2), genel: 'rahat' },
+        sinif_durumu: {
+          eco2_ppm: warm ? Math.round(roomCo2) : null,
+          isik_ort_lux: Math.round((solLux + sagLux) / 2),
+          pencere_acik: open,
+          isik_durumu: (solLux + sagLux) / 2 < 300 ? 'yetersiz' : 'yeterli',
+          havalandirma,
+        },
+        uyarilar: [],
+        arizalar: [],
         rssi: -58 - Math.round(r() * 6),
-        uptime,
+        calisma_s,
       },
       sag: {
-        v: 2,
-        node: 'sag',
-        device: `${this.device}-sag`,
-        ts,
-        lux: Math.round(Math.max(0, s.lux * 0.92 + jitter(4))),
-        temp: r1(s.temp + 0.3 + jitter(0.1)),
-        hum: Math.round(s.hum - 1 + jitter(0.6)),
-        noise: r1(s.noise - 1.5 + jitter(1.2)),
-        noisePeak: r1(s.noisePeak - 1 + jitter(1)),
-        co2: Math.round(s.co2 - 12 + jitter(6)),
-        warmup,
+        ...head('sag'),
+        ic: { sicaklik_c: sagT, nem_yuzde: sagH },
+        isik_lux: sagLux,
+        ses: ses(s.noise - 1.5 + jitter(1.2)),
+        hava: hava(sagCo2),
+        konfor: { hissedilen_c: feels(sagT, sagH), hava_sinifi: airClass(sagCo2), genel: 'rahat' },
+        uyarilar: [],
+        arizalar: [],
         rssi: -63 - Math.round(r() * 6),
-        uptime,
+        calisma_s,
       },
     } satisfies Record<SimNode, unknown>;
   }

@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { EMQX_TEMPLATE_URL, isPublicTestBroker } from '@/domain/broker';
+import { DEFAULT_SENSOR_ROOT } from '@/domain/firmware';
 import { DEFAULT_THRESHOLDS, sanitizeThresholds } from '@/domain/thresholds';
 import type { SourceMode, Thresholds } from '@/domain/types';
 import type { MqttConfig } from '@/services/datasource/types';
@@ -25,15 +27,17 @@ export interface SettingsState {
 }
 
 /**
- * Varsayılan broker: HiveMQ'nun herkese açık deneme sunucusu. Kurulum gerektirmeden sunumda
- * çalışır. Kalıcı kullanımda yerel Mosquitto önerilir (bkz. infra/mosquitto).
+ * Varsayılan bağlantı: EMQX Cloud şablonu. Adres, kullanıcı adı ve şifre Ayarlar › EMQX Cloud bağlantısından
+ * girilir; o zamana kadar uygulama simülasyonla çalışır. Konular: üç ESP32 düğümü `aeroforge/aeroclass/d101/#`,
+ * kişi sayımı `aeroclass/sinif-101/…`.
  */
 export const DEFAULT_MQTT: MqttConfig = {
-  url: 'wss://broker.hivemq.com:8884/mqtt',
+  url: EMQX_TEMPLATE_URL,
   username: '',
   password: '',
   prefix: 'aeroclass',
   roomId: 'sinif-101',
+  sensorRoot: DEFAULT_SENSOR_ROOT,
 };
 
 export const useSettings = create<SettingsState>()(
@@ -56,12 +60,18 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'aeroclass.settings',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => AsyncStorage),
-      // v2: varsayılan tema "sistem" yerine aydınlık oldu; eski varsayılanı taşıyanlar aydınlığa geçer.
       migrate: (persisted, version) => {
-        const p = (persisted ?? {}) as Partial<SettingsState>;
-        return (version < 2 && (p.theme === undefined || p.theme === 'system') ? { ...p, theme: 'light' } : p) as SettingsState;
+        let p = (persisted ?? {}) as Partial<SettingsState>;
+        // v2: varsayılan tema "sistem" yerine aydınlık oldu; eski varsayılanı taşıyanlar aydınlığa geçer.
+        if (version < 2 && (p.theme === undefined || p.theme === 'system')) p = { ...p, theme: 'light' };
+        // v3: herkese açık deneme sunucusu (HiveMQ) kaldırıldı; o adreste kalanlar EMQX şablonuna geçer ve
+        // adres girilene kadar simülasyonla açılır.
+        if (version < 3 && p.mqtt && isPublicTestBroker(p.mqtt.url)) {
+          p = { ...p, source: 'simulation', mqtt: { ...p.mqtt, url: EMQX_TEMPLATE_URL } };
+        }
+        return p as SettingsState;
       },
       partialize: ({ source, mqtt, roomName, thresholds, notifications, theme }) => ({
         source,

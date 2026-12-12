@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { EMQX_TEMPLATE_URL, isPublicTestBroker } from '@/domain/broker';
+import { DEFAULT_SENSOR_ROOT } from '@/domain/firmware';
 import { DEFAULT_THRESHOLDS, sanitizeThresholds } from '@/domain/thresholds';
 import type { SourceMode, Thresholds } from '@/domain/types';
 import type { MqttConfig } from '@/services/datasource/types';
@@ -25,15 +27,16 @@ export interface SettingsState {
 }
 
 /**
- * Mobil uygulamayla aynı varsayılanlar: aynı broker, önek ve sınıf kimliği. İki istemci ayar
- * değiştirmeden aynı sınıfı izler.
+ * Mobil uygulamayla aynı varsayılanlar: EMQX Cloud adres şablonu, aynı sensör konu kökü, önek ve
+ * sınıf kimliği. Adres ve hesap EMQX konsolundan yazılır; iki istemci aynı değerlerle aynı sınıfı izler.
  */
 export const DEFAULT_MQTT: MqttConfig = {
-  url: 'wss://broker.hivemq.com:8884/mqtt',
+  url: EMQX_TEMPLATE_URL,
   username: '',
   password: '',
   prefix: 'aeroclass',
   roomId: 'sinif-101',
+  sensorRoot: DEFAULT_SENSOR_ROOT,
 };
 
 export const useSettings = create<SettingsState>()(
@@ -57,14 +60,20 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'aeroclass.web.settings',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       partialize: ({ source, mqtt, roomName, thresholds, notifications, theme }) => ({ source, mqtt, roomName, thresholds, notifications, theme }),
       // v1'de ders programı alanları vardı; bunlar atılır, diğer ayarlar korunur.
       // v3: varsayılan tema "sistem" yerine aydınlık oldu; eski varsayılanı taşıyanlar aydınlığa geçer.
+      // v4: herkese açık deneme sunucuları (HiveMQ vb.) kaldırıldı. Bu adreste kalan ayar EMQX şablonuna
+      // döner ve simülasyona geçer; sensör düğümleri bu sunuculara bağlanmaz.
       migrate: (persisted, version) => {
-        const p = (persisted ?? {}) as Partial<SettingsState>;
-        return (version < 3 && (p.theme === undefined || p.theme === 'system') ? { ...p, theme: 'light' } : p) as SettingsState;
+        let p = (persisted ?? {}) as Partial<SettingsState>;
+        if (version < 3 && (p.theme === undefined || p.theme === 'system')) p = { ...p, theme: 'light' };
+        if (version < 4 && p.mqtt && isPublicTestBroker(p.mqtt.url)) {
+          p = { ...p, source: 'simulation', mqtt: { ...p.mqtt, url: EMQX_TEMPLATE_URL } };
+        }
+        return p as SettingsState;
       },
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;

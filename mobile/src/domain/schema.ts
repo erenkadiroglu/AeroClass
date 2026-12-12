@@ -1,61 +1,28 @@
 import { z } from 'zod';
 
-import type { CameraState, NodeStatus, Occupancy, Telemetry, VisionCommand } from './types';
+import type { CameraState, NodeStatus, Occupancy, VisionCommand } from './types';
 
 /**
- * MQTT veri sözleşmesi (v2). Donanım tarafındaki yazılımlar bu biçime uymalıdır.
- * Ayrıntılı açıklama: docs/MQTT_SOZLESMESI.md
+ * Kişi sayım servisinin (kamera + YOLO, `vision/`) MQTT sözleşmesi. Ayrıntı: docs/MQTT_SOZLESMESI.md
  *
- * v2: Sınıfta üç sensör düğümü (Sol, Orta, Sağ) vardır; her biri kendi başlığına (`telemetry/<düğüm>`) yalnızca
- * kendi sensörlerini gönderir. v1'in tek başlığı (`telemetry`) geriye uyum için dinlenmeye devam eder.
+ * Sensör düğümlerinin (3 × ESP32) mesajları arkadaşımızın yazılımının şemasındadır ve `firmware.ts`'te
+ * ayrıştırılır; bu dosya yalnızca kişi sayımını, servis durumunu ve servise giden komutu kapsar.
  */
 export const CONTRACT_VERSION = 2;
 
+/** Kişi sayımı konuları: `<önek>/<sınıf>/…` (varsayılan `aeroclass/sinif-101`) */
 export const topics = (prefix: string, roomId: string) => {
   const base = `${prefix.replace(/\/+$/, '')}/${roomId}`;
   return {
     base,
-    /** v1: tek düğümlü kurulumun başlığı */
-    telemetry: `${base}/telemetry`,
-    /** v2: tüm düğümlerin telemetrisi (abonelik) */
-    telemetryAll: `${base}/telemetry/+`,
-    telemetryOf: (node: string) => `${base}/telemetry/${node}`,
     occupancy: `${base}/occupancy`,
-    status: `${base}/status/+`,
-    statusOf: (node: string) => `${base}/status/${node}`,
+    /** Servisin retained durumu (LWT ile kopunca `{"online":false}`) */
+    visionStatus: `${base}/status/vision`,
     visionCommand: `${base}/cmd/vision`,
   };
 };
 
 const num = z.number().finite();
-
-export const telemetrySchema = z.object({
-  v: z.number().int().optional(),
-  device: z.string().max(64).optional(),
-  /** Gönderen düğüm (`sol`, `orta`, `sag`). Başlıkta düğüm adı varsa o kullanılır. */
-  node: z.string().max(32).optional(),
-  ts: num.optional(),
-  // Bir sensör arızalansa da paket reddedilmesin diye ölçümler eksik/null olabilir.
-  temp: num.min(-40).max(85).nullish(),
-  hum: num.min(0).max(100).nullish(),
-  co2: num.min(0).max(10000).nullish(),
-  warmup: z.boolean().nullish(),
-  noise: num.min(0).max(140).nullish(),
-  noisePeak: num.min(0).max(140).nullish(),
-  lux: num.min(0).max(100000).nullish(),
-  // DS18B20 ×2: ısı (sınıf içi termometre) ve menfez (tavan klimasının kanalı)
-  roomTemp: num.min(-55).max(125).nullish(),
-  ductTemp: num.min(-55).max(125).nullish(),
-  // Pencere kontakları (MC-38 ×2): sırayla Pencere 1, Pencere 2. Tek kontaklı eski yazılım `window`,
-  // ayrı alan kullanan yazılım `window1`/`window2` gönderebilir. Kapı ve fan alanları sözleşmeden çıkarıldı;
-  // eski bir yazılım gönderse de paket reddedilmez, yalnızca yok sayılır.
-  windows: z.array(z.boolean()).max(8).nullish(),
-  window: z.boolean().nullish(),
-  window1: z.boolean().nullish(),
-  window2: z.boolean().nullish(),
-  rssi: num.optional(),
-  uptime: num.optional(),
-});
 
 export const occupancySchema = z.object({
   v: z.number().int().optional(),
@@ -109,44 +76,6 @@ function parseJson(raw: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-/** Paketteki pencere bilgisini tek biçime (sıralı dizi) getirir; hiç pencere bilgisi yoksa undefined. */
-function windowsOf(d: z.infer<typeof telemetrySchema>): boolean[] | undefined {
-  if (d.windows) return d.windows;
-  if (d.window1 != null) return d.window2 != null ? [d.window1, d.window2] : [d.window1];
-  if (d.window != null) return [d.window];
-  return undefined;
-}
-
-/**
- * Ham telemetri mesajını doğrular ve normalize eder. Pakette olmayan ölçümler aynı düğümün bir önceki
- * paketinden taşınır; hiç ölçülmemişse NaN olur ve arayüzde "—" olarak gösterilir.
- */
-export function parseTelemetry(raw: string, receivedAt = Date.now(), prev?: Telemetry): Telemetry | null {
-  const r = telemetrySchema.safeParse(parseJson(raw));
-  if (!r.success) return null;
-  const d = r.data;
-  const pick = (v: number | null | undefined, p: number | undefined) => v ?? p ?? Number.NaN;
-  const windows = windowsOf(d) ?? prev?.windows;
-  return {
-    ts: normalizeTimestamp(d.ts, receivedAt),
-    device: d.device ?? d.node ?? 'esp32',
-    node: d.node,
-    temp: pick(d.temp, prev?.temp),
-    hum: pick(d.hum, prev?.hum),
-    co2: pick(d.co2, prev?.co2),
-    warmup: d.warmup ?? undefined,
-    noise: pick(d.noise, prev?.noise),
-    noisePeak: d.noisePeak ?? undefined,
-    lux: pick(d.lux, prev?.lux),
-    roomTemp: d.roomTemp ?? prev?.roomTemp,
-    ductTemp: d.ductTemp ?? prev?.ductTemp,
-    windows,
-    window: windows ? windows.some(Boolean) : undefined,
-    rssi: d.rssi,
-    uptime: d.uptime,
-  };
 }
 
 export function parseOccupancy(raw: string, receivedAt = Date.now()): Occupancy | null {

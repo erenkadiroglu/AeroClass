@@ -15,7 +15,7 @@ import { radius, space } from '@/theme/tokens';
 import { bytes, duration, num } from '@/utils/format';
 
 type Filter = 'all' | Channel;
-const FILTERS: Filter[] = ['all', 'telemetry', 'occupancy', 'status', 'command'];
+const FILTERS: Filter[] = ['all', 'telemetry', 'occupancy', 'status', 'event', 'command'];
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (

@@ -34,7 +34,7 @@ function RuntimeController() {
     if (!hydrated) return;
     startRuntime();
     return stopRuntime;
-  }, [hydrated, source, mqtt.url, mqtt.username, mqtt.password, mqtt.prefix, mqtt.roomId]);
+  }, [hydrated, source, mqtt.url, mqtt.username, mqtt.password, mqtt.prefix, mqtt.roomId, mqtt.sensorRoot]);
 
   useEffect(() => {
     if (hydrated) refreshEvaluation();
