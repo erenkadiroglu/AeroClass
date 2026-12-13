@@ -1,4 +1,4 @@
-"""Veritabanındaki dakikalık kayıtlardan raporlar: ders tespiti, ders raporu, günlük karne, eşik ihlal günlüğü,
+"""Veritabanındaki dakikalık kayıtlardan raporlar: ders tespiti, ders raporu, günlük karne, sınır aşımı günlüğü,
 haftalık özet ve doluluk çizelgesi.
 
 Saf fonksiyonlardır (veritabanı ve MQTT bilmez); girdi, `db.minutes()` satırlarıdır:
@@ -49,7 +49,7 @@ METRIC_LABEL = {
     "noise": "Gürültü",
     "temp": "Sıcaklık",
     "hum": "Nem",
-    "lux": "Aydınlık",
+    "lux": "Işık",
 }
 METRIC_UNIT = {"co2": "ppm", "noise": "dB", "temp": "°C", "hum": "%", "lux": "lx", "room_temp": "°C", "duct_temp": "°C", "people": "kişi"}
 
@@ -298,7 +298,8 @@ def highlights(rep: dict, th: Thresholds = TH) -> list[str]:
     co2 = m.get("co2")
     if co2:
         out.append(
-            f"CO₂ ortalama {_n(co2['avg'])} ppm, en yüksek {_n(co2['max'])} ppm; eşik altında geçen süre %{_n(co2.get('in_range_pct', 0))}."
+            f"CO₂ ortalama {_n(co2['avg'])} ppm, en yüksek {_n(co2['max'])} ppm; "
+            f"sınırın altında geçen süre %{_n(co2.get('in_range_pct', 0))}."
         )
     occ = rep.get("occupancy")
     if occ:
@@ -307,7 +308,7 @@ def highlights(rep: dict, th: Thresholds = TH) -> list[str]:
     if v["openings"] or v["open_minutes"]:
         out.append(f"Pencere {v['openings']} kez açıldı, toplam {v['open_minutes']} dk açık kaldı.")
     elif co2 and co2["max"] >= th.co2_warn:
-        out.append("CO₂ uyarı eşiğini aştığı hâlde pencere hiç açılmadı.")
+        out.append("CO₂ sınırı aştığı hâlde pencere hiç açılmadı.")
     temp = m.get("temp") or m.get("room_temp")
     if temp:
         out.append(f"Sıcaklık {_n(temp['min'], 1)}–{_n(temp['max'], 1)} °C (ortalama {_n(temp['avg'], 1)} °C).")

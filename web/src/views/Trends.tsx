@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
-import { alignSeries, COMPARE_PRESETS, correlation, correlationText, toCsv, TREND_ICON, TREND_TEXT, type SeriesAnalysis } from '@/domain/analysis';
-import { formatValue, METRIC_ORDER, metricGuides, METRICS, metricValues } from '@/domain/metrics';
+import { alignSeries, COMPARE_PRESETS, correlation, correlationText, slopeText, toCsv, TREND_ICON, TREND_TEXT, type SeriesAnalysis } from '@/domain/analysis';
+import { combineText, formatValue, METRIC_ORDER, metricGoodBand, metricGuides, METRICS, metricTarget, metricValues } from '@/domain/metrics';
 import type { MetricKey } from '@/domain/types';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { RANGES, useNodeSeries, useSeries, type RangeKey } from '@/hooks/useSeries';
@@ -16,12 +16,6 @@ import { useSettings } from '~/store/settings';
 const SERIES_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)'];
 
 /** "+45 ppm / 10 dk" gibi işaretli eğim. */
-function slopeText(metric: MetricKey, a: SeriesAnalysis): string {
-  const def = METRICS[metric];
-  const d = Math.max(def.decimals, Math.abs(a.slopePer10m) < 1 ? 1 : 0);
-  return `${a.slopePer10m >= 0 ? '+' : '−'}${num(Math.abs(a.slopePer10m), d)} ${def.unit} / 10 dk`;
-}
-
 /** Aralık analizi: en düşük / ortalama / en yüksek, eğilim, değişim hızı ve eşik dışında geçen süre. */
 export function AnalysisGrid({ metric, analysis }: { metric: MetricKey; analysis?: SeriesAnalysis }) {
   const def = METRICS[metric];
@@ -47,10 +41,10 @@ export function AnalysisGrid({ metric, analysis }: { metric: MetricKey; analysis
       {cell('Değişim hızı', a.n > 1 ? slopeText(metric, a) : '—')}
       {a.outShare !== undefined
         ? cell(
-            'Eşik dışında',
+            'İyi aralık dışında',
             `%${num(a.outShare * 100)}${a.exceedances ? ` · ${a.exceedances} kez` : ''}`,
             <span className="node-dot" style={{ background: outColor }} />,
-            'Aralığın ne kadarında ölçüm "iyi" durumun dışındaydı; kaç kez eşik aşıldı',
+            'Seçili sürenin ne kadarında ölçüm iyi aralığın dışındaydı; kaç kez dışarı çıktı',
           )
         : cell('Değişim', `${formatValue(metric, a.last - a.first)} ${def.unit}`)}
     </div>
@@ -74,7 +68,8 @@ export function SeriesLegend({ items }: { items: { key: string; label: string; c
  * Bir ölçümün eşik çizgili grafiği ve aralık analizi (mobildeki `MetricChart`). Ölçüm birden çok düğümden
  * geliyorsa (ör. Sol ve Sağ CO₂) "Düğümler" düğmesi her düğümü ayrı çizgiyle gösterir.
  */
-export function MetricChart({ metric, range, height = 180, link = true }: { metric: MetricKey; range: RangeKey; height?: number; link?: boolean }) {
+/** `bare`: başlık satırı (ad, anlık değer) gizlenir; değer zaten sayfada büyük gösteriliyorsa (Kişi sayımı) kullanılır. */
+export function MetricChart({ metric, range, height = 180, link = true, bare = false }: { metric: MetricKey; range: RangeKey; height?: number; link?: boolean; bare?: boolean }) {
   const m = METRICS[metric];
   const thresholds = useSettings((s) => s.thresholds);
   const severity = useLive((s) => s.evaluation?.metric[metric]);
@@ -88,10 +83,11 @@ export function MetricChart({ metric, range, height = 180, link = true }: { metr
     split && canSplit ? nodeSeries.map((s, i) => ({ key: s.node, label: s.label, color: SERIES_COLORS[i % 3]!, points: s.points })) : undefined;
   const value = metricValues(t, people)[metric];
   const fmt = (v: number) => formatValue(metric, v);
+  const band = metricGoodBand(metric, thresholds);
 
   return (
     <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: bare ? 'none' : 'flex', alignItems: 'center', gap: 10 }}>
         <Icon name={m.icon} size={20} color="var(--text-dim)" />
         <div style={{ flex: 1, minWidth: 0 }}>
           {link ? (
@@ -111,7 +107,7 @@ export function MetricChart({ metric, range, height = 180, link = true }: { metr
       </div>
       {canSplit ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', minHeight: 26 }}>
-          {series ? <SeriesLegend items={series} /> : <span className="t-micro faint">{`${nodeSeries.length} düğümden birleştirilmiş`}</span>}
+          {series ? <SeriesLegend items={series} /> : <span className="t-micro faint">{combineText(metric, nodeSeries.length)}</span>}
           <button type="button" className="pill-toggle" aria-pressed={split} onClick={() => setSplit((v) => !v)} title="Her düğümü ayrı çizgiyle göster">
             <Icon name="chart-multiline" size={14} /> Düğümler
           </button>
@@ -122,6 +118,7 @@ export function MetricChart({ metric, range, height = 180, link = true }: { metr
         ms={ms}
         domain={m.domain}
         guides={metricGuides(metric, thresholds)}
+        band={band}
         color={severity ? sevColor(severity) : 'var(--chalk)'}
         format={fmt}
         unit={m.unit}
@@ -129,6 +126,12 @@ export function MetricChart({ metric, range, height = 180, link = true }: { metr
         showSeconds={range === '5m'}
         series={series}
       />
+      {band ? (
+        <div className="band-key">
+          <i />
+          İyi aralık · {metricTarget(metric, thresholds)}
+        </div>
+      ) : null}
       <AnalysisGrid metric={metric} analysis={analysis} />
     </div>
   );
@@ -227,7 +230,7 @@ export function Trends() {
       <header className="page-head">
         <div>
           <h1 className="t-title">Grafikler ve analiz</h1>
-          <div className="dim">Fareyi grafiğin üzerinde gezdirerek değer okuyun; eğilim ve eşik dışı süre her grafiğin altında</div>
+          <div className="dim">Fareyi grafiğin üzerinde gezdirerek değer okuyun; eğilim ve iyi aralık dışı süre her grafiğin altında</div>
         </div>
         <button type="button" className="btn small" onClick={download} title="Seçili aralıktaki ölçümleri dakikalık ortalamalarla indir">
           <Icon name="download" size={18} /> CSV indir

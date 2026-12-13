@@ -19,7 +19,7 @@ export interface SensorNodeDef {
 
 /** Montaj rehberindeki üç düğüm. Sıra: krokide soldan sağa; pencereler de bu sırayla numaralanır. */
 export const SENSOR_NODES: readonly SensorNodeDef[] = [
-  { id: 'sol', label: 'Sol', position: 'left', sensors: ['BH1750 ışık', 'DS18B20 ısı', 'MC-38 ×2 pencere', 'INMP441 ses', 'MQ-135 hava'] },
+  { id: 'sol', label: 'Sol', position: 'left', sensors: ['BH1750 ışık', 'DS18B20 termometre', 'MC-38 ×2 pencere', 'INMP441 ses', 'MQ-135 hava'] },
   { id: 'orta', label: 'Orta', position: 'center', sensors: ['DHT11 sıcaklık/nem', 'DS18B20 menfez'] },
   { id: 'sag', label: 'Sağ', position: 'right', sensors: ['BH1750 ışık', 'DHT11 sıcaklık/nem', 'INMP441 ses', 'MQ-135 hava'] },
 ];

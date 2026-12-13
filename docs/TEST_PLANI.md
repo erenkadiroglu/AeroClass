@@ -29,7 +29,7 @@ npm test
 - [ ] Ana sayfada kroki ile kamera arasında yana kaydırarak geçiliyor
 - [ ] Kişi sayımı ekranında sayım duraklatılınca Akış'ta "Komut" görünüyor ve kişi sayısı "Durdu" oluyor; uyarı gelmiyor
 - [ ] Grafikler: üç aralık da dolu; dokunup kaydırınca değer ve saat görünüyor
-- [ ] Ölçüm detay ekranı açılıyor, eşikler ve son değerler doğru
+- [ ] Ölçüm detay ekranı açılıyor, hedef, sınırlar ve son değerler doğru; veri yoksa nedeni yazıyor
 - [ ] Uyarılar: rozet sayısı artıyor, sekme açılınca sıfırlanıyor; "Temizle" çalışıyor
 - [ ] Ayarlar: eşik değişikliği önerileri anında etkiliyor; "Varsayılan" geri alıyor
 - [ ] Tema: ilk açılışta aydınlık; Aydınlık / Koyu / Sistem arasında geçiş; her iki temada tüm metinler okunaklı
@@ -73,7 +73,7 @@ npm test
 | BH1750 | Sensörü elle kapat / fenerle aydınlat | < 10 lx / > 1000 lx | |
 | DHT11 | Avuç içine al | Sıcaklık ve nem yükselir | |
 | INMP441 | Sessiz oda / el çırpma, telefon ses ölçerle karşılaştır | Fark < 5 dB | |
-| DS18B20 (Sol) / DS18B20 (Orta) | Sırayla elle ısıt | Sol'da **Isı**, Orta'da **Menfez** değişir | |
+| DS18B20 (Sol) / DS18B20 (Orta) | Sırayla elle ısıt | Sol'da **Sınıf termometresi**, Orta'da **Klima menfezi** değişir | |
 | MC-38 ×2 (Sol) | Mıknatısı sırayla uzaklaştır | Krokide yalnızca P1, sonra yalnızca P2 açık görünür | |
 | Üç düğüm | Bir düğümün fişini çek | 30 sn içinde o düğüm "Bağlantı yok", uyarı çıkar; diğer ölçümler sürer | |
 | MQ-135 | Isınma sonrası nefes ver | CO₂ belirgin yükselir, sonra düşer | |

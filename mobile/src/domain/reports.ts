@@ -182,7 +182,7 @@ const METRIC_TEXT: Record<string, { label: string; unit: string; d: number }> = 
   temp: { label: 'Sıcaklık', unit: '°C', d: 1 },
   hum: { label: 'Nem', unit: '%', d: 0 },
   noise: { label: 'Gürültü', unit: 'dB', d: 0 },
-  lux: { label: 'Aydınlık', unit: 'lx', d: 0 },
+  lux: { label: 'Işık', unit: 'lx', d: 0 },
 };
 
 /** Ölçüm satırları: "CO₂: ort. 812, en yüksek 1.240 ppm · uygun süre %86" */
@@ -209,7 +209,7 @@ export function lessonReportText(l: LessonReport, room: string, date: string): s
     '',
     ...metricLines(l.metrics),
   ];
-  if (l.violations.length) out.push('', 'Eşik ihlalleri:', ...l.violations.map(violationLine));
+  if (l.violations.length) out.push('', 'Sınır aşımları:', ...l.violations.map(violationLine));
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
@@ -227,7 +227,7 @@ export function dayReportText(d: DayReport, room: string): string {
   if (d.lessons?.length) {
     out.push('', 'Dersler:', ...d.lessons.map((l) => `${hm(l.start)}–${hm(l.end)} ${num(l.duration_min)} dk · not ${l.grade?.letter ?? '—'}`));
   }
-  if (d.violations?.length) out.push('', 'Eşik ihlalleri:', ...d.violations.map(violationLine));
+  if (d.violations?.length) out.push('', 'Sınır aşımları:', ...d.violations.map(violationLine));
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
@@ -398,3 +398,76 @@ export function heatStep(v: number | null | undefined, max: number, steps = 6): 
 
 /** Notun eşiği: A için en az 85 (kayıt servisindeki `grade` ile aynı) */
 export const GRADE_A_MIN = 85;
+
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
+
+/**
+ * Rapor metnini (karne / ders raporu) yazdırılabilir, PDF'e uygun bir sayfaya çevirir. Web'de yazdırma penceresi,
+ * mobilde PDF dosyası bu sayfadan üretilir; iki platformda da aynı görünür.
+ * İlk satır başlık, ikinci satır alt başlık olur; "Ad: değer" satırları tabloya, "•" satırları maddeye,
+ * ":" ile biten satırlar bölüm başlığına dönüşür.
+ */
+export function reportHtml(text: string, generatedAt: Date): string {
+  const [title = 'AeroClass raporu', subtitle = '', ...rest] = text.split('\n');
+  const parts: string[] = [];
+  let list: string[] = [];
+  let rows: string[] = [];
+  const flush = () => {
+    if (list.length) parts.push(`<ul>${list.join('')}</ul>`);
+    if (rows.length) parts.push(`<table>${rows.join('')}</table>`);
+    list = [];
+    rows = [];
+  };
+  for (const raw of rest) {
+    const line = raw.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    if (line.startsWith('• ')) {
+      if (rows.length) flush();
+      list.push(`<li>${escapeHtml(line.slice(2))}</li>`);
+      continue;
+    }
+    if (line.endsWith(':')) {
+      flush();
+      parts.push(`<h2>${escapeHtml(line.slice(0, -1))}</h2>`);
+      continue;
+    }
+    const kv = /^([^:]{2,28}): (.+)$/.exec(line);
+    if (kv) {
+      if (list.length) flush();
+      rows.push(`<tr><th>${escapeHtml(kv[1]!)}</th><td>${escapeHtml(kv[2]!)}</td></tr>`);
+      continue;
+    }
+    if (list.length) flush();
+    rows.push(`<tr><td colspan="2">${escapeHtml(line)}</td></tr>`);
+  }
+  flush();
+  const stamp = `${pad(generatedAt.getDate())}.${pad(generatedAt.getMonth() + 1)}.${generatedAt.getFullYear()} ${pad(generatedAt.getHours())}:${pad(generatedAt.getMinutes())}`;
+  return (
+    '<!doctype html><html lang="tr"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    `<title>${escapeHtml(title)}</title><style>` +
+    '@page{margin:18mm 16mm}@media screen{body{margin:32px auto;max-width:760px;padding:0 24px}}' +
+    'body{font:13px/1.55 -apple-system,"Segoe UI",Roboto,system-ui,sans-serif;color:#17211c;margin:0}' +
+    '.brand{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#1d6796;font-weight:700}' +
+    '.brand i{width:8px;height:8px;border-radius:4px;background:#1f7a4d;display:inline-block}' +
+    'h1{font-size:22px;line-height:1.25;margin:10px 0 2px}' +
+    '.sub{color:#4a5c54;margin:0 0 18px}' +
+    'h2{font-size:14px;margin:20px 0 6px;padding-bottom:4px;border-bottom:1px solid #d9e1dc}' +
+    'ul{margin:6px 0 12px;padding-left:18px}li{margin:3px 0}' +
+    'table{width:100%;border-collapse:collapse;margin:6px 0 12px}' +
+    'th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #e6ece8}' +
+    'th{width:32%;color:#4a5c54;font-weight:600}' +
+    'tr:first-child th,tr:first-child td{border-top:1px solid #e6ece8}' +
+    'footer{margin-top:28px;padding-top:8px;border-top:1px solid #d9e1dc;color:#66776f;font-size:11px}' +
+    '</style></head><body>' +
+    '<div class="brand"><i></i>AeroClass · sınıf ortam izleme</div>' +
+    `<h1>${escapeHtml(title)}</h1>` +
+    (subtitle ? `<p class="sub">${escapeHtml(subtitle)}</p>` : '') +
+    parts.join('') +
+    `<footer>Oluşturuldu: ${stamp} · Veriler sınıftaki ESP32 düğümlerinden ve kamera sayımından; görüntü kaydedilmez.</footer>` +
+    '</body></html>'
+  );
+}

@@ -8,7 +8,7 @@ import { SEVERITY_LABEL, sevColor } from './ui';
 
 /**
  * Analiz sayfasındaki tek bir sonuç (mobildeki `InsightCard` ile aynı içerik): başlık ve durum rozeti, büyük değer,
- * açıklama, varsa veriyi gösteren görsel ve satırlar.
+ * sade yorum, hedef, varsa veriyi gösteren görsel ve satırlar; en altta kapalı "Nasıl hesaplandı?" açıklaması.
  */
 export function InsightCard({ item }: { item: Insight }) {
   return (
@@ -19,7 +19,15 @@ export function InsightCard({ item }: { item: Insight }) {
         {item.pending ? <Badge label="Veri bekleniyor" /> : item.severity ? <Badge label={SEVERITY_LABEL[item.severity]} severity={item.severity} /> : null}
       </div>
       <div className={`t-num ins-value${item.pending ? ' pending' : ''}`}>{item.value}</div>
-      <div className="t-small dim">{item.detail}</div>
+      <p className="ins-detail" style={{ margin: 0 }}>
+        {item.detail}
+      </p>
+      {item.target ? (
+        <span className="ins-target">
+          <Icon name="bullseye-arrow" size={14} />
+          {item.target}
+        </span>
+      ) : null}
 
       {item.chart ? (
         <div className="ins-visual">
@@ -64,6 +72,16 @@ export function InsightCard({ item }: { item: Insight }) {
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {item.method ? (
+        <details className="ins-method">
+          <summary>
+            <Icon name="chevron-right" size={16} className="chev" />
+            Nasıl hesaplandı?
+          </summary>
+          <p>{item.method}</p>
+        </details>
       ) : null}
     </article>
   );

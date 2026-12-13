@@ -293,7 +293,7 @@ export function Flow() {
           {paused ? 'Sürdür' : 'Duraklat'}
         </button>
       </div>
-      <div className="card flush">
+      <div className="card flush flow-log" tabIndex={0} aria-label="Mesaj günlüğü (kaydırılabilir)">
         {data.length ? (
           data.slice(0, 120).map((m) => <MessageRow key={m.id} m={m} />)
         ) : (

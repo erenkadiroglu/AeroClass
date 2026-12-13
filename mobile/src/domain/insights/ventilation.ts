@@ -63,7 +63,7 @@ export interface AchLevel {
  */
 export function achLevel(ach: number): AchLevel {
   if (ach >= 5) return { label: 'Yeterli', severity: 'good' };
-  if (ach >= 3) return { label: 'Orta', severity: 'warning' };
+  if (ach >= 3) return { label: 'Sınırda', severity: 'warning' };
   return { label: 'Yetersiz', severity: 'serious' };
 }
 

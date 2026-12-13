@@ -49,7 +49,25 @@ export function AdviceList({ items }: { items: Advice[] }) {
 }
 
 /** Tek ölçüm kartı: değer, durum ve son dakikaların eğilimi. Tıklanınca ölçüm detayı açılır. */
-export function MetricCard({ metric, value, severity, history, note }: { metric: MetricKey; value?: number; severity?: Severity; history: Point[]; note?: string }) {
+export function MetricCard({
+  metric,
+  value,
+  severity,
+  history,
+  note,
+  target,
+  missing,
+}: {
+  metric: MetricKey;
+  value?: number;
+  severity?: Severity;
+  history: Point[];
+  note?: string;
+  /** Hedef aralık ("Hedef: 1.000 ppm altı") */
+  target?: string;
+  /** Değer yokken nedeni ("Sol düğüm çevrimdışı") */
+  missing?: string;
+}) {
   const m = METRICS[metric];
   const color = severity ? sevColor(severity) : 'var(--chalk)';
   return (
@@ -57,7 +75,7 @@ export function MetricCard({ metric, value, severity, history, note }: { metric:
       href={`#/olcum/${metric}`}
       className="card"
       style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6, color: 'inherit', textDecoration: 'none' }}
-      title={m.description}
+      title={`${m.description}\nSensör: ${m.sensor}`}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Icon name={m.icon} size={18} color="var(--text-dim)" />
@@ -73,7 +91,14 @@ export function MetricCard({ metric, value, severity, history, note }: { metric:
         <span className="t-small faint">{m.unit}</span>
       </div>
       <Sparkline points={history} color={color} />
-      <span className={`t-micro ${note ? 'dim' : 'faint'}`}>{note ?? m.sensor}</span>
+      {value === undefined && missing ? (
+        <span className="t-micro" style={{ color: 'var(--warning-ink)' }}>
+          {missing}
+        </span>
+      ) : note || target ? (
+        <span className="t-micro dim">{note ?? target}</span>
+      ) : null}
+      <span className="t-micro faint">{m.sensor}</span>
     </a>
   );
 }

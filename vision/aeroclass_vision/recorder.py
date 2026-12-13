@@ -364,8 +364,8 @@ def print_report(db: Database, day: str | None) -> None:
 
 
 CSV_COLUMNS = [
-    ("co2", "CO2 (ppm)", 0), ("temp", "Sıcaklık (°C)", 1), ("hum", "Nem (%)", 0), ("room_temp", "Isı (°C)", 1),
-    ("duct_temp", "Menfez (°C)", 1), ("noise", "Gürültü (dB)", 0), ("noise_max", "Gürültü tepe (dB)", 0), ("lux", "Aydınlık (lx)", 0),
+    ("co2", "CO2 (ppm)", 0), ("temp", "Sıcaklık (°C)", 1), ("hum", "Nem (%)", 0), ("room_temp", "Sınıf termometresi (°C)", 1),
+    ("duct_temp", "Klima menfezi (°C)", 1), ("noise", "Gürültü (dB)", 0), ("noise_max", "Gürültü tepe (dB)", 0), ("lux", "Işık (lx)", 0),
     ("people", "Kişi", 1), ("windows_open", "Açık pencere", 1), ("activity", "Ses etkinliği", None),
 ]  # fmt: skip
 

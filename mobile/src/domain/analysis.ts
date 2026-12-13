@@ -1,4 +1,4 @@
-import { metricSeverity } from './metrics';
+import { metricGoodBand, METRICS } from './metrics';
 import type { MetricKey, Thresholds } from './types';
 
 /**
@@ -20,9 +20,9 @@ export interface SeriesAnalysis {
   min: number;
   max: number;
   avg: number;
-  /** Eşik dışında (durumu "iyi" olmayan) geçen sürenin oranı, 0–1. Durumu olmayan ölçümde undefined. */
+  /** İyi aralığın (grafikteki yeşil bant) dışında geçen sürenin oranı, 0–1. İyi aralığı olmayan ölçümde undefined. */
   outShare?: number;
-  /** "İyi" durumdan çıkış sayısı (eşik aşımı) */
+  /** İyi aralıktan kaç kez dışarı çıkıldı */
   exceedances?: number;
   /** Doğrusal eğilim: 10 dakikadaki değişim (ölçüm biriminde) */
   slopePer10m: number;
@@ -72,16 +72,22 @@ export function analyze(metric: MetricKey, points: Point[], th: Thresholds): Ser
     sum += p.v;
   }
 
-  // Eşik dışı süre: her nokta bir sonrakine kadar geçerli sayılır (düzensiz örneklemede de doğru oran).
+  // İyi aralık dışı süre: grafikteki yeşil bantla aynı sınırlar. Her nokta bir sonrakine kadar geçerli sayılır
+  // (düzensiz örneklemede de doğru oran). CO₂ ve seste sınır değerin kendisi de dışarıda sayılır ("1.000 ppm altı").
   let outShare: number | undefined;
   let exceedances: number | undefined;
-  if (metricSeverity(metric, points[0]!.v, th) !== undefined) {
+  // Kişi sayısının ve menfezin iyi aralığı yoktur; grafikte aralık dışı süre de verilmez.
+  const band = metricGoodBand(metric, th);
+  const upperInclusive = metric === 'co2' || metric === 'noise';
+  const outside = (v: number) =>
+    !!band && ((band.max !== undefined && (upperInclusive ? v >= band.max : v > band.max)) || (band.min !== undefined && v < band.min));
+  if (band) {
     let outMs = 0;
     let totalMs = 0;
     exceedances = 0;
     let prevBad = false;
     points.forEach((p, i) => {
-      const bad = metricSeverity(metric, p.v, th) !== 'good';
+      const bad = outside(p.v);
       if (bad && !prevBad && i > 0) exceedances!++;
       prevBad = bad;
       const next = points[i + 1];
@@ -183,9 +189,9 @@ export interface ComparePreset {
 
 export const COMPARE_PRESETS: ComparePreset[] = [
   { key: 'people-co2', a: 'people', b: 'co2', label: 'Kişi × hava kalitesi', hint: 'Sınıf doldukça CO₂ yükselir; pencere açılınca düşer.' },
-  { key: 'duct-room', a: 'ductTemp', b: 'roomTemp', label: 'Menfez × ısı', hint: 'Klima ısıtırken menfez yükselir, sınıf gecikmeli olarak ısınır.' },
+  { key: 'duct-room', a: 'ductTemp', b: 'roomTemp', label: 'Menfez × sınıf', hint: 'Klima ısıtırken menfez yükselir, sınıf gecikmeli olarak ısınır.' },
   { key: 'people-noise', a: 'people', b: 'noise', label: 'Kişi × gürültü', hint: 'Teneffüste ve kalabalıkta ses seviyesi artar.' },
-  { key: 'temp-room', a: 'temp', b: 'roomTemp', label: 'DHT11 × DS18B20', hint: 'İki sıcaklık sensörü birbirine yakın ölçmeli; fark sensör konumunu gösterir.' },
+  { key: 'temp-room', a: 'temp', b: 'roomTemp', label: 'İki termometre', hint: 'DHT11 ve DS18B20 sıcaklık sensörleri birbirine yakın ölçmeli; fark sensör konumunu gösterir.' },
 ];
 
 /** Grafikteki ölçümleri CSV'ye çevirir (Excel'in Türkçe ayarı için `;` ayraç, ondalık virgül). */
@@ -219,4 +225,13 @@ export function toCsv(columns: { key: string; label: string; points: Point[]; de
       return [stamp(k), ...columns.map((c) => (r[c.key] === undefined ? '' : r[c.key]!.toFixed(c.decimals).replace('.', ',')))].join(';');
     });
   return [head, ...body].join('\n');
+}
+
+/** "+45 ppm / 10 dk"; sıfıra yuvarlanan eğim işaretsiz yazılır ("0,0 °C / 10 dk", "−0,0" değil). */
+export function slopeText(metric: MetricKey, a: Pick<SeriesAnalysis, 'slopePer10m'>): string {
+  const def = METRICS[metric];
+  const d = Math.max(def.decimals, Math.abs(a.slopePer10m) < 1 ? 1 : 0);
+  const r = Math.round(Math.abs(a.slopePer10m) * 10 ** d) / 10 ** d;
+  const sign = r === 0 ? '' : a.slopePer10m > 0 ? '+' : '−';
+  return `${sign}${r.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d })} ${def.unit} / 10 dk`;
 }

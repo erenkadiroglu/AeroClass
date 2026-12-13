@@ -31,15 +31,15 @@ export const THRESHOLD_FIELDS: {
   min: number;
   max: number;
 }[] = [
-  { key: 'co2Warn', label: 'CO₂ uyarı', unit: 'ppm', step: 50, min: 600, max: 2000 },
-  { key: 'co2Critical', label: 'CO₂ kritik', unit: 'ppm', step: 50, min: 800, max: 5000 },
-  { key: 'noiseWarn', label: 'Gürültü uyarı', unit: 'dB', step: 1, min: 40, max: 90 },
-  { key: 'noiseCritical', label: 'Gürültü kritik', unit: 'dB', step: 1, min: 45, max: 100 },
+  { key: 'co2Warn', label: 'CO₂ · kötü sınırı', unit: 'ppm', step: 50, min: 600, max: 2000 },
+  { key: 'co2Critical', label: 'CO₂ · kritik sınırı', unit: 'ppm', step: 50, min: 800, max: 5000 },
+  { key: 'noiseWarn', label: 'Gürültü · kötü sınırı', unit: 'dB', step: 1, min: 40, max: 90 },
+  { key: 'noiseCritical', label: 'Gürültü · kritik sınırı', unit: 'dB', step: 1, min: 45, max: 100 },
   { key: 'tempMin', label: 'En düşük sıcaklık', unit: '°C', step: 0.5, min: 10, max: 25 },
   { key: 'tempMax', label: 'En yüksek sıcaklık', unit: '°C', step: 0.5, min: 20, max: 35 },
   { key: 'humMin', label: 'En düşük nem', unit: '%', step: 1, min: 10, max: 50 },
   { key: 'humMax', label: 'En yüksek nem', unit: '%', step: 1, min: 40, max: 90 },
-  { key: 'luxMin', label: 'En düşük aydınlık', unit: 'lx', step: 25, min: 100, max: 1000 },
+  { key: 'luxMin', label: 'En düşük ışık', unit: 'lx', step: 25, min: 100, max: 1000 },
 ];
 
 /** Uyarı eşiğinin kritik eşikten büyük girilmesi gibi tutarsızlıkları düzeltir. */

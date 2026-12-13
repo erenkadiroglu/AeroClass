@@ -1,3 +1,5 @@
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
@@ -11,6 +13,7 @@ import {
   lessonReportText,
   longDate,
   recorderText,
+  reportHtml,
   reportNumber as num,
   scoreChange,
   shortDay,
@@ -37,7 +40,29 @@ async function share(title: string, message: string) {
   }
 }
 
-const KIND_LABEL: Record<ViolationKind, string> = { co2: 'CO₂ aşımı', noise: 'Gürültü', other: 'Diğer ihlal' };
+/** Raporu PDF olarak üretip paylaşım menüsünü açar (WhatsApp, e-posta, Drive…). PDF üretilemezse düz metin paylaşılır. */
+async function sharePdf(title: string, text: string) {
+  if (Platform.OS === 'web') return share(title, text);
+  try {
+    const { uri } = await Print.printToFileAsync({ html: reportHtml(text, new Date()) });
+    if (!(await Sharing.isAvailableAsync())) return share(title, text);
+    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title });
+  } catch {
+    await share(title, text);
+  }
+}
+
+/** PDF (birincil) ve düz metin paylaşma düğmeleri */
+function ShareButtons({ title, text, pdfLabel, secondary }: { title: string; text: () => string; pdfLabel: string; secondary?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: space.sm }}>
+      <InkButton grow label={pdfLabel} icon="file-pdf-box" variant={secondary ? 'secondary' : 'primary'} onPress={() => sharePdf(title, text())} />
+      <InkButton label="Metin" icon="share-variant" variant="secondary" onPress={() => share(title, text())} />
+    </View>
+  );
+}
+
+const KIND_LABEL: Record<ViolationKind, string> = { co2: 'CO₂ aşımı', noise: 'Gürültü', other: 'Diğer aşım' };
 const kindColor = (c: Palette, k: ViolationKind) => (k === 'co2' ? c.status.serious : k === 'noise' ? c.status.critical : c.status.warning);
 
 /** Harf notu: Saira rakamıyla, notun renginde */
@@ -123,7 +148,7 @@ function DayCard({ day, week, room }: { day: DayReport; week?: WeekReport; room:
 
       {day.highlights?.length ? <Dots items={day.highlights} /> : null}
 
-      <InkButton label="Karneyi paylaş" icon="share-variant" onPress={() => share('AeroClass günlük karne', dayReportText(day, room))} />
+      <ShareButtons title="AeroClass günlük karne" pdfLabel="Karneyi PDF paylaş" text={() => dayReportText(day, room)} />
     </Card>
   );
 }
@@ -136,7 +161,7 @@ function Timeline({ day, lessons }: { day: DayReport; lessons: Parameters<typeof
   const span = tl.endHour - tl.startHour;
   return (
     <>
-      <SectionLabel title="Günün akışı" right={`${tl.lessons.length} ders · ${tl.marks.length} ihlal`} />
+      <SectionLabel title="Günün akışı" right={`${tl.lessons.length} ders · ${tl.marks.length} aşım`} />
       <Card gap={space.md}>
         <View style={styles.legend}>
           <View style={styles.legendItem}>
@@ -208,7 +233,7 @@ function LessonRow({ l, room, date, last }: { l: LessonReport; room: string; dat
           </Txt>
           <Txt variant="small" tone="dim" tabular>
             {num(l.duration_min)} dk{l.occupancy ? ` · en çok ${num(l.occupancy.max)} kişi` : ''}
-            {l.violations.length ? ` · ${l.violations.length} ihlal` : ''}
+            {l.violations.length ? ` · ${l.violations.length} aşım` : ''}
           </Txt>
         </View>
         {l.score !== undefined ? (
@@ -228,7 +253,7 @@ function LessonRow({ l, room, date, last }: { l: LessonReport; room: string; dat
               ))}
             </View>
           ) : null}
-          <InkButton label="Ders raporunu paylaş" icon="share-variant" variant="secondary" onPress={() => share('AeroClass ders raporu', lessonReportText(l, room, date))} />
+          <ShareButtons title="AeroClass ders raporu" pdfLabel="Ders raporu PDF" secondary text={() => lessonReportText(l, room, date)} />
         </View>
       ) : null}
     </View>
@@ -431,7 +456,7 @@ export function ReportsView() {
 
       {day?.violations?.length ? (
         <>
-          <SectionLabel title="Eşik ihlalleri" right="en az 2 dk süren aşımlar" />
+          <SectionLabel title="Sınır aşımları" right="en az 2 dk süren aşımlar" />
           <Card gap={space.md}>
             {day.violations.map((v, i) => (
               <ViolationRow key={i} v={v} />

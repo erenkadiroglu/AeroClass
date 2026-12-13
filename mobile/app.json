@@ -2,7 +2,7 @@
   "expo": {
     "name": "AeroClass",
     "slug": "aeroclass",
-    "version": "1.8.1",
+    "version": "1.9.0",
     "scheme": "aeroclass",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.erenkadiroglu.aeroclass",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "backgroundColor": "#18231F",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -55,7 +55,8 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

@@ -2,6 +2,42 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.9.0] — 2026-12-13
+
+Anlaşılırlık sürümü: her ekran, sunumda açıklama gerektirmeden okunabilsin diye (mobil, web ve kayıt servisi 1.5.2).
+
+### Eklendi
+
+- **"Nasıl hesaplandı?"**: her analiz kartında dokununca açılan yöntem açıklaması; ilk cümle sade Türkçe, yanında
+  hedef ("Hedef: saatte en az 5 kez", "Sınır: 1.000 ppm").
+- **Hedef aralıklar** değerlerin yanında: panel kutucukları, ölçüm detayı ve Sınıf ekranı ("Hedef: 20–26 °C").
+- **Grafiklerde yeşil "iyi aralık" bandı**; "İyi aralık dışında" oranı artık tam bu bantla hesaplanır.
+- **"—" yerine neden**: "Sol düğüm çevrimdışı", "MQ-135 ısınıyor (~3 dk)", "BH1750 arızalı" gibi.
+- **Veri tazeliği**: bağlantı rozeti "Canlı · son veri 3 sn önce" yazar, 30 sn'den eski veride uyarı rengine
+  döner; simülasyonda belirgin "Simülasyon · örnek veri" rozeti.
+- **Kişi sayımı ekranında grafik** doğrudan görünür (5 dk / 30 dk / 24 sa), ayrı düğmeye gerek yok.
+- **Mobilde PDF**: günlük karne ve ders raporu PDF olarak paylaşılır (WhatsApp, e-posta, Drive). Web yazdırma
+  sayfası da aynı PDF düzenini kullanır.
+- Bekleyen analizler tek satırda toplanır ("N analiz için veri bekleniyor", dokununca neden listesi).
+
+### Değişti
+
+- **Tek durum sözlüğü:** İyi · Dikkat · Kötü · Kritik (eskiden Uyarı/Ciddi karışıyordu). "Eşik" yerine "sınır".
+- **Ölçüm adları:** Isı → Sınıf termometresi, Menfez → Klima menfezi, Aydınlık → Işık; her ölçümün sensörü ve
+  düğümü yazılı ("MQ-135 · Sol ve Sağ düğüm"). CSV başlıkları da yeni adlarla.
+- **Sınıf ekranı (projeksiyon):** daha büyük değerler, her kutucukta durum etiketi ve hedef, önerilerde açıklama.
+- Panelde skorun yanındaki ikinci durum etiketi kaldırıldı (skor "Dikkat" derken başlığın "Kötü" demesi
+  karışıklık yaratıyordu). Sayfa alt başlıkları bir cümleyle ne gösterildiğini söyler; küçük başlık yazıları
+  büyüdü, koyu bantta kontrast arttı.
+- Webde mesaj günlüğü kendi içinde kayar, sayfayı uzatmaz.
+
+### Düzeltildi
+
+- Skor yöntem metninde CO₂ ağırlığı %40 yazıyordu; doğrusu %35.
+- Geç gelen ölçüm noktası grafiğin ve "Son değerler" listesinin sonuna ekleniyordu; artık zaman sırasına girer.
+- Mobil grafik notu CO₂ ve gürültüde "ortalama" diyordu; bu ikisinde düğümlerin en yükseği kullanılır.
+- "1 dk içinde sonra", "0 dk'da normale döndü", "−0,0" gibi yazım hataları.
+
 ## [1.8.1] — 2026-12-13
 
 ### Değişti

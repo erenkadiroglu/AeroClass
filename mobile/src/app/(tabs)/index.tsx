@@ -12,14 +12,14 @@ import { Pager } from '@/components/Pager';
 import { RoomPlan } from '@/components/RoomPlan';
 import { Screen } from '@/components/Screen';
 import { Section } from '@/components/Section';
-import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { scoreSeverity } from '@/domain/evaluate';
 import { metricNote, pollutionText, VENTILATION_SHORT } from '@/domain/firmware';
-import { METRIC_ORDER, metricValues } from '@/domain/metrics';
+import { METRIC_ORDER, metricTarget, metricValues } from '@/domain/metrics';
 import { HVAC_TEXT, hvacMode, roomReference, windowsText } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
 import { cameraPlanState } from '@/domain/roomplan';
+import { useMissingReason } from '@/hooks/useMissing';
 import { useNodes } from '@/hooks/useNodes';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
@@ -92,6 +92,8 @@ export default function Dashboard() {
   const router = useRouter();
   const now = useNow(1000);
   const roomName = useSettings((s) => s.roomName);
+  const thresholds = useSettings((s) => s.thresholds);
+  const missingReason = useMissingReason();
   const t = useLive((s) => s.telemetry);
   const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
@@ -180,7 +182,6 @@ export default function Dashboard() {
         </View>
         <View style={styles.headline}>
           <Txt variant="heading">{ev?.headline ?? (connection === 'connecting' ? 'Bağlanılıyor…' : 'Veri bekleniyor')}</Txt>
-          {ev ? <StatusTag severity={ev.severity} /> : null}
         </View>
       </View>
 
@@ -211,6 +212,8 @@ export default function Dashboard() {
               severity={ev?.metric[k]}
               history={history[k]}
               note={metricNote(k, t)}
+              target={metricTarget(k, thresholds)}
+              missing={values[k] === undefined ? missingReason(k) : undefined}
               onPress={() => router.push({ pathname: '/metric/[key]', params: { key: k } })}
             />
           ))}
@@ -233,7 +236,7 @@ export default function Dashboard() {
             value={t?.ductTemp !== undefined && roomReference(t) !== undefined ? `${signed(t.ductTemp - roomReference(t)!)} °C` : '—'}
           />
           <Fact
-            label="Isı − sıcaklık farkı"
+            label="Termometre − DHT11 farkı"
             value={t?.roomTemp !== undefined && Number.isFinite(t.temp) ? `${signed(t.roomTemp - t.temp)} °C` : '—'}
           />
         </View>

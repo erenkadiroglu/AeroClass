@@ -38,6 +38,15 @@ describe('aralık analizi', () => {
     assert.equal(analyze('co2', pts, DEFAULT_THRESHOLDS)!.outShare, 0.9);
   });
 
+  it('iyi aralık grafikteki bantla aynıdır (sınıra yakın ama içerideki değer dışarı sayılmaz)', () => {
+    // Sıcaklık bandı 20–26 °C: 20,5 içeride, 19 dışarıda
+    const a = analyze('temp', series([20.5, 20.5, 19, 19, 20.5]), DEFAULT_THRESHOLDS)!;
+    assert.equal(a.outShare, 0.5);
+    assert.equal(a.exceedances, 1);
+    // CO₂ "1.000 ppm altı": tam 1.000 dışarıda
+    assert.equal(analyze('co2', series([1000, 1000]), DEFAULT_THRESHOLDS)!.outShare, 1);
+  });
+
   it('menfezin eşiği yok, eşik dışı süre hesaplanmaz', () => {
     const a = analyze('ductTemp', series([20, 40]), DEFAULT_THRESHOLDS)!;
     assert.equal(a.outShare, undefined);

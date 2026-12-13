@@ -37,7 +37,7 @@ export function Alerts() {
 
         <Section
           title="Geçmiş"
-          hint="Ciddi durumlar birkaç saniye sürerse kaydedilir; aynı uyarı 10 dakikada bir tekrarlanır"
+          hint="Kötü ve kritik durumlar birkaç saniye sürerse kaydedilir; aynı uyarı 10 dakikada bir tekrarlanır"
           right={
             alerts.length ? (
               <button className="link-btn t-small" onClick={clear}>

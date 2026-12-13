@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
 
 import { scoreSeverity } from '@/domain/evaluate';
-import { formatValue, METRICS, metricValues } from '@/domain/metrics';
+import { formatValue, METRICS, metricTarget, metricValues } from '@/domain/metrics';
 import type { MetricKey } from '@/domain/types';
-import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
+import { useMissingReason } from '@/hooks/useMissing';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
 import { clock } from '@/utils/format';
 
 import { Icon } from '~/components/Icon';
-import { sevColor, StatusTag } from '~/components/ui';
+import { ConnectionBadge, sevColor, StatusTag } from '~/components/ui';
 import { useSettings } from '~/store/settings';
 
 const SHOWN: MetricKey[] = ['co2', 'temp', 'noise', 'hum', 'lux', 'people'];
@@ -25,6 +25,8 @@ export function Classroom() {
   const t = useLive((s) => s.telemetry);
   const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
+  const thresholds = useSettings((s) => s.thresholds);
+  const missingReason = useMissingReason();
   const [full, setFull] = useState(!!document.fullscreenElement);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function Classroom() {
   const scoreColor = ev?.score != null ? `var(--${scoreSeverity(ev.score)})` : 'var(--text-faint)';
 
   return (
-    <div style={{ minHeight: '100vh', padding: '32px 48px', display: 'flex', flexDirection: 'column', gap: 28 }}>
+    <div className="classroom" style={{ minHeight: '100vh', padding: '32px 48px', display: 'flex', flexDirection: 'column', gap: 28 }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: -1 }}>{roomName}</div>
@@ -46,6 +48,7 @@ export function Classroom() {
             AeroClass ortam izleme
           </div>
         </div>
+        <ConnectionBadge />
         <div className="tabular" style={{ fontSize: 56, fontWeight: 600, letterSpacing: -1.5 }}>
           {clock(now, false)}
         </div>
@@ -77,9 +80,14 @@ export function Classroom() {
           ) : null}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 8 }}>
             {advice.map((a) => (
-              <div key={a.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 14, fontSize: 24, lineHeight: 1.25 }}>
+              <div key={a.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
                 <Icon name={a.icon} size={32} color={sevColor(a.severity)} />
-                <span style={{ fontWeight: 600 }}>{a.title}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontWeight: 600, fontSize: 24, lineHeight: 1.25 }}>{a.title}</span>
+                  <span className="dim" style={{ fontSize: 17, lineHeight: 1.35 }}>
+                    {a.detail}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -89,22 +97,31 @@ export function Classroom() {
           {SHOWN.map((k) => {
             const m = METRICS[k];
             const sev = ev?.metric[k];
+            const target = metricTarget(k, thresholds);
+            const missing = values[k] === undefined;
             return (
-              <div key={k} className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10, padding: 28 }}>
+              <div key={k} className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 12, padding: 28 }}>
                 <span className="dim" style={{ fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Icon name={m.icon} size={24} /> {m.label}
                 </span>
-                <span className="tabular" style={{ fontSize: 'clamp(32px, 3.6vw, 60px)', fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', color: sev && sev !== 'good' ? sevColor(sev) : undefined }}>
+                <span className="tabular" style={{ fontSize: 'clamp(32px, 3.4vw, 72px)', fontWeight: 700, lineHeight: 1, whiteSpace: 'nowrap', color: sev && sev !== 'good' ? sevColor(sev) : undefined }}>
                   {formatValue(k, values[k])}
-                  <span className="dim" style={{ fontSize: 20, fontWeight: 500, marginLeft: 6 }}>
+                  <span className="dim" style={{ fontSize: 22, fontWeight: 500, marginLeft: 6 }}>
                     {m.unit}
                   </span>
                 </span>
-                {k === 'people' && occ.state !== 'live' && occ.state !== 'waiting' ? (
-                  <span className="dim" style={{ fontSize: 18 }}>
-                    {OCCUPANCY_STATE_TEXT[occ.state]}
+                {missing ? (
+                  <span style={{ fontSize: 17, color: 'var(--warning-ink)', fontWeight: 500 }}>{missingReason(k)}</span>
+                ) : (
+                  <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px' }}>
+                    {sev ? <StatusTag severity={sev} /> : null}
+                    {target ? (
+                      <span className="dim" style={{ fontSize: 16 }}>
+                        {target}
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
+                )}
               </div>
             );
           })}

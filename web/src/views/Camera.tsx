@@ -6,14 +6,17 @@ import { previewAvailability } from '@/domain/preview';
 import { topics } from '@/domain/schema';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
+import { RANGES, type RangeKey } from '@/hooks/useSeries';
 import { useLive } from '@/store/live';
 import { ago, num } from '@/utils/format';
 
 import { CameraPreview } from '~/components/CameraPreview';
 import { Icon } from '~/components/Icon';
-import { ConnectionBadge, Section } from '~/components/ui';
+import { ConnectionBadge, Section, Segmented } from '~/components/ui';
 import { sendVisionCommand } from '~/services/runtime';
 import { useSettings } from '~/store/settings';
+
+import { MetricChart } from './Trends';
 
 /** Komut gönderildikten sonra servisin onayını (status/vision → paused) bekleme süresi */
 const CONFIRM_TIMEOUT_MS = 8_000;
@@ -110,6 +113,7 @@ export function Camera() {
   const mqtt = useSettings((s) => s.mqtt);
   // Canlı görüntü yalnızca kullanıcı açınca bağlanır; sayfadan çıkınca kapanır.
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [range, setRange] = useState<RangeKey>('30m');
 
   const o = occ.occupancy;
   const live = occ.state === 'live';
@@ -184,6 +188,14 @@ export function Camera() {
             ) : null}
           </div>
 
+          <Section
+            title="Kişi sayısı grafiği"
+            hint="Sınıftaki kişi sayısının zaman içindeki değişimi; altta en düşük, ortalama ve en yüksek"
+            right={<Segmented label="Zaman aralığı" value={range} onChange={setRange} options={RANGES.map(({ value, label }) => ({ value, label }))} />}
+          >
+            <MetricChart metric="people" range={range} height={220} link={false} bare />
+          </Section>
+
           <Section title="Canlı görüntü" hint="Görüntü buluta gitmez; yalnızca sınıftaki yerel ağdan, siz açtığınızda gösterilir">
             <div className="card">
               {preview.kind !== 'ready' ? (
@@ -254,9 +266,6 @@ export function Camera() {
               <Row label="Konu" value={topics(mqtt.prefix, mqtt.roomId).occupancy} />
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <a className="btn small" href="#/olcum/people">
-                <Icon name="chart-line" size={16} /> Kişi sayısı grafiği
-              </a>
               {checks[0]?.state !== 'ok' ? (
                 <a className="btn small" href="#/ayarlar">
                   <Icon name="lan-connect" size={16} /> Bağlantı ayarları

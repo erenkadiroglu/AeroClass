@@ -19,6 +19,8 @@ export function MetricRow({
   history,
   first,
   note,
+  target,
+  missing,
   onPress,
 }: {
   metric: MetricKey;
@@ -28,6 +30,10 @@ export function MetricRow({
   first?: boolean;
   /** Sensör adının yerine gösterilen kısa bilgi (ör. "hissedilen 24,1 °C") */
   note?: string;
+  /** Hedef aralık ("Hedef: 1.000 ppm altı") */
+  target?: string;
+  /** Değer yokken nedeni ("Sol düğüm çevrimdışı") */
+  missing?: string;
   onPress?: () => void;
 }) {
   const c = useTheme();
@@ -36,7 +42,7 @@ export function MetricRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${def.label}: ${formatValue(metric, value)} ${def.unit}${note ? `, ${note}` : ''}. Ayrıntılar`}
+      accessibilityLabel={`${def.label}: ${value === undefined ? (missing ?? 'veri yok') : `${formatValue(metric, value)} ${def.unit}`}${note ? `, ${note}` : target ? `, ${target}` : ''}. Ayrıntılar`}
       style={({ pressed }) => [
         styles.row,
         !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
@@ -44,13 +50,22 @@ export function MetricRow({
       ]}
     >
       <Icon name={def.icon} size={22} color={c.textDim} />
-      <View style={{ flex: 1.1, gap: 2 }}>
+      <View style={{ flex: 1, gap: 2 }}>
         <Txt variant="bodyStrong">{def.label}</Txt>
-        <Txt variant="micro" tone={note ? 'dim' : 'faint'}>
-          {note ?? def.sensor}
+        {value === undefined && missing ? (
+          <Txt variant="micro" color={c.status.warning} numberOfLines={2}>
+            {missing}
+          </Txt>
+        ) : note || target ? (
+          <Txt variant="micro" tone="dim">
+            {note ?? target}
+          </Txt>
+        ) : null}
+        <Txt variant="micro" tone="faint" numberOfLines={1}>
+          {def.sensor.split(' · ')[0]}
         </Txt>
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={styles.spark}>
         <Sparkline points={history} minSpan={(def.domain[1] - def.domain[0]) * 0.1} color={severity && severity !== 'good' ? c.status[severity] : c.accent} />
       </View>
       <View style={styles.value}>
@@ -69,5 +84,6 @@ export function MetricRow({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg },
-  value: { alignItems: 'flex-end', gap: 4, minWidth: 96 },
+  spark: { width: 64 },
+  value: { alignItems: 'flex-end', gap: 4, minWidth: 84 },
 });

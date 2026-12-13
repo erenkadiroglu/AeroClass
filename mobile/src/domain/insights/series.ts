@@ -93,7 +93,8 @@ export function linearFit(x: number[], y: number[]): { a: number; b: number; r: 
   return { a, b: my - a * mx, r };
 }
 
-export const fmt = (v: number, d = 0) => v.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
+/** Türkçe sayı biçimi; eksi işareti tipografik (−), kısa çizgi (-) değil */
+export const fmt = (v: number, d = 0) => v.toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-/, '−');
 
 /** "45 sn", "12 dk", "1 sa 20 dk" */
 export function durationText(ms: number): string {

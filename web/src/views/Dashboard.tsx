@@ -2,11 +2,12 @@ import { useState } from 'react';
 
 import { scoreSeverity } from '@/domain/evaluate';
 import { metricNote, pollutionText, VENTILATION_SHORT } from '@/domain/firmware';
-import { METRIC_ORDER, metricValues } from '@/domain/metrics';
+import { METRIC_ORDER, metricTarget, metricValues } from '@/domain/metrics';
 import { HVAC_TEXT, hvacMode, roomReference, windowsText } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
 import { previewAvailability } from '@/domain/preview';
 import { cameraPlanState } from '@/domain/roomplan';
+import { useMissingReason } from '@/hooks/useMissing';
 import { useNodes } from '@/hooks/useNodes';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
@@ -17,7 +18,7 @@ import { CameraPreview } from '~/components/CameraPreview';
 import { Icon } from '~/components/Icon';
 import { AdviceList, MetricCard, NodeList } from '~/components/panels';
 import { RoomPlan } from '~/components/RoomPlan';
-import { ConnectionBadge, Fact, Section, Segmented, StatusTag } from '~/components/ui';
+import { ConnectionBadge, Fact, Section, Segmented } from '~/components/ui';
 import { useSettings } from '~/store/settings';
 
 import { CountingSwitch } from './Camera';
@@ -74,6 +75,8 @@ function HomeCamera() {
 export function Dashboard() {
   const now = useNow(1000);
   const roomName = useSettings((s) => s.roomName);
+  const thresholds = useSettings((s) => s.thresholds);
+  const missingReason = useMissingReason();
   const t = useLive((s) => s.telemetry);
   const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
@@ -178,7 +181,6 @@ export function Dashboard() {
             </div>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
               <h2 className="t-heading">{ev?.headline ?? (connection === 'connecting' ? 'Bağlanılıyor…' : 'Veri bekleniyor')}</h2>
-              {ev ? <StatusTag severity={ev.severity} /> : null}
             </div>
           </div>
           <Section
@@ -216,7 +218,16 @@ export function Dashboard() {
         <Section title="Ölçümler" hint="Ayrıntı ve geçmiş için bir ölçüme tıklayın">
           <div className="metric-grid">
             {METRIC_ORDER.map((k) => (
-              <MetricCard key={k} metric={k} value={values[k]} severity={ev?.metric[k]} history={history[k]} note={metricNote(k, t)} />
+              <MetricCard
+                key={k}
+                metric={k}
+                value={values[k]}
+                severity={ev?.metric[k]}
+                history={history[k]}
+                note={metricNote(k, t)}
+                target={metricTarget(k, thresholds)}
+                missing={values[k] === undefined ? missingReason(k) : undefined}
+              />
             ))}
           </div>
         </Section>
@@ -231,7 +242,7 @@ export function Dashboard() {
               value={occ.state === 'live' && occ.occupancy?.confidence !== undefined ? `%${num(occ.occupancy.confidence * 100)}` : '—'}
             />
             <Fact label="Menfez − sınıf farkı" value={t?.ductTemp !== undefined && ref !== undefined ? `${signed(t.ductTemp - ref)} °C` : '—'} />
-            <Fact label="Isı − sıcaklık farkı" value={t?.roomTemp !== undefined && Number.isFinite(t.temp) ? `${signed(t.roomTemp - t.temp)} °C` : '—'} />
+            <Fact label="Termometre − DHT11 farkı" value={t?.roomTemp !== undefined && Number.isFinite(t.temp) ? `${signed(t.roomTemp - t.temp)} °C` : '—'} />
           </div>
         </Section>
       </div>

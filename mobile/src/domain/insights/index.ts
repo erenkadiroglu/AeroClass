@@ -1,10 +1,10 @@
 import type { Point } from '../analysis';
-import type { Evaluation } from '../evaluate';
+import { scoreSeverity, type Evaluation } from '../evaluate';
 import { HVAC_DELTA, nodeLabel } from '../nodes';
 import { METRICS } from '../metrics';
 import type { MetricKey, Severity, Telemetry, Thresholds } from '../types';
 import { crowdForecast, modelPerPersonRate, perPersonCo2 } from './crowd';
-import { energyWaste, hvacSession, lightingState } from './energy';
+import { energyWaste, HVAC_JUDGE_MIN, HVAC_MIN_EFFECT_PER_10M, hvacSession, lightingState } from './energy';
 import { co2Forecast, tempOutlook } from './forecast';
 import { adviceOutcomes, type AdviceSpan } from './outcome';
 import { compareSides, findAnomalies, nodeReliability, stepCause, type NodeHistory, type NodeLinkStats } from './quality';
@@ -74,7 +74,12 @@ export interface Insight {
   title: string;
   /** Kartın büyük değeri ("~18 dk", "%35") */
   value: string;
+  /** Sade yorum: ilk cümle sonucu söyler, teknik ayrıntı içermez */
   detail: string;
+  /** Karşılaştırma ölçütü ("Hedef: saatte en az 5 kez") — değerin iyi mi kötü mü olduğunu gösterir */
+  target?: string;
+  /** "Nasıl hesaplandı?" açıklaması: yöntem, formül, varsayımlar (kartta kapalı gelir) */
+  method?: string;
   /** Yorumun rengi; bilgi kartında tanımsız */
   severity?: Severity;
   /** Hesap için henüz yeterli veri yok */
@@ -131,9 +136,9 @@ export function scoreHero(ev: Evaluation | undefined, scores: Point[], now: numb
   const losses = sorted.slice(0, 2).map((p) => ({ label: p.label, loss: Math.round(p.loss), severity: SUB_SEVERITY(p.sub) }));
   const rest = sorted.slice(2).reduce((a, p) => a + p.loss, 0);
   if (rest >= 0.5) losses.push({ label: 'Diğer', loss: Math.round(rest), severity: 'warning' });
-  // Ciddi bir sorun skoru üst sınırla kestiyse, ölçüm kayıplarının ötesindeki pay ayrı gösterilir (çubuk 100'e tamamlanır)
+  // Kötü ya da kritik bir sorun skoru üst sınırla kestiyse, ölçüm kayıplarının ötesindeki pay ayrı gösterilir (çubuk 100'e tamamlanır)
   const capLoss = 100 - ev.score - losses.reduce((a, l) => a + l.loss, 0);
-  if (ev.cap !== undefined && capLoss >= 1) losses.push({ label: 'Ciddi sorun sınırı', loss: Math.round(capLoss), severity: 'critical' });
+  if (ev.cap !== undefined && capLoss >= 1) losses.push({ label: 'Skor tavanı', loss: Math.round(capLoss), severity: 'critical' });
   const recent = scores.filter((p) => p.t >= now - 12 * MIN && p.t <= now);
   const past = recent.find((p) => p.t >= now - 10 * MIN);
   const delta = past && recent.length >= 2 && now - past.t >= 3 * MIN ? ev.score - past.v : undefined;
@@ -154,6 +159,8 @@ export function scoreHero(ev: Evaluation | undefined, scores: Point[], now: numb
 const SUB_SEVERITY = (v: number): Severity => (v >= 80 ? 'good' : v >= 60 ? 'warning' : v >= 40 ? 'serious' : 'critical');
 
 const minutesText = (m: number) => (m < 1 ? '1 dk içinde' : `~${fmt(m)} dk`);
+/** Cümle içinde: "~18 dk sonra" / "1 dakika içinde" */
+const afterText = (m: number) => (m < 1 ? '1 dakika içinde' : `~${fmt(m)} dk sonra`);
 
 /** Sık çizilen ekranlar için ağır serileri seyreltir (15 sn'lik ortalamalar) */
 function thin(points: Point[], bucketMs = 15_000, minCount = 200): Point[] {
@@ -171,7 +178,7 @@ function scoreCards(i: InsightInput): Insight[] {
     const top = sorted[0]!;
     const detail =
       ev.cap !== undefined
-        ? `Ciddi bir sorun olduğu için skor ${ev.cap} ile sınırlandı. En çok puan kaybettiren: ${top.label.toLocaleLowerCase('tr-TR')} (−${fmt(top.loss)}).`
+        ? `Kötü ya da kritik bir sorun olduğu için skor ${ev.cap} ile sınırlandı. En çok puan kaybettiren: ${top.label.toLocaleLowerCase('tr-TR')} (−${fmt(top.loss)}).`
         : top.loss >= 1
           ? `Skoru en çok ${top.label.toLocaleLowerCase('tr-TR')} düşürüyor (−${fmt(top.loss)} puan).`
           : 'Tüm ölçümler tam puan alıyor.';
@@ -182,7 +189,7 @@ function scoreCards(i: InsightInput): Insight[] {
       title: 'Skor kırılımı',
       value: String(ev.score),
       detail,
-      severity: ev.severity === 'good' ? 'good' : ev.score >= 70 ? 'good' : ev.score >= 50 ? 'warning' : 'serious',
+      severity: scoreSeverity(ev.score),
       bars: sorted.map((p) => ({
         label: p.label,
         value: p.sub,
@@ -199,10 +206,12 @@ function scoreCards(i: InsightInput): Insight[] {
       id: 'score-history',
       group: 'score',
       icon: 'chart-areaspline',
-      title: 'Skorun seyri (3 sa)',
-      value: fmt(avg),
-      detail: `Ortalama ${fmt(avg)}; en düşük ${fmt(low.v)} (${clockText(low.t)}).`,
-      severity: avg >= 70 ? 'good' : avg >= 50 ? 'warning' : 'serious',
+      title: 'Skorun seyri (son 3 saat)',
+      value: `Ort. ${fmt(avg)}`,
+      detail: `Son 3 saatte skor ortalama ${fmt(avg)} puan; en düşük ${fmt(low.v)} puan (${clockText(low.t)}).`,
+      target: 'İyi: 70 ve üstü',
+      method: 'Ortam skoru 0–100 arasıdır: CO₂ %35, gürültü %20, sıcaklık %20, nem %10, ışık %15 ağırlıkla hesaplanır (boş sınıfta ışık katılmaz, ağırlıklar yeniden dağıtılır). Kötü ya da kritik bir sorun varsa skor bir tavanla kesilir. Grafik dakikalık ortalamaları gösterir.',
+      severity: scoreSeverity(avg),
       spark: thin(scores, 60_000),
     });
   }
@@ -220,16 +229,19 @@ function forecastCards(i: InsightInput, th: Thresholds): Insight[] {
     let detail: string;
     let severity: Severity = 'good';
     if (f.current >= th.co2Warn) {
-      value = f.trend === 'falling' ? 'Düşüyor' : 'Eşik aşıldı';
-      detail = `CO₂ ${fmt(f.current)} ppm, uyarı eşiğinin üstünde (${rate}).${f.minutesToCritical !== undefined ? ` Bu hızla ${minutesText(f.minutesToCritical)} sonra kritik eşik (${fmt(th.co2Critical)} ppm).` : ''}`;
+      value = f.trend === 'falling' ? 'Düşüyor' : 'Sınır aşıldı';
+      detail =
+        f.trend === 'falling'
+          ? `CO₂ ${fmt(f.current)} ppm; sınırın üstünde ama düşüyor.`
+          : `CO₂ ${fmt(f.current)} ppm ile sınırın üstünde; sınıf havalandırılmalı.${f.minutesToCritical !== undefined ? ` Böyle giderse ${afterText(f.minutesToCritical)} kritik seviyeye (${fmt(th.co2Critical)} ppm) çıkar.` : ''}`;
       severity = f.trend === 'falling' ? 'warning' : 'serious';
     } else if (f.minutesToWarn !== undefined) {
       value = minutesText(f.minutesToWarn);
-      detail = `CO₂ ${fmt(f.current)} ppm ve ${rate} yükseliyor; bu hızla ${minutesText(f.minutesToWarn)} sonra ${fmt(th.co2Warn)} ppm uyarı eşiği aşılır.`;
+      detail = `CO₂ yükseliyor; böyle giderse ${afterText(f.minutesToWarn)} ${fmt(th.co2Warn)} ppm sınırını aşar. Şu an ${fmt(f.current)} ppm.`;
       severity = f.minutesToWarn <= 15 ? 'serious' : 'warning';
     } else {
       value = f.trend === 'rising' ? 'Yavaş artış' : f.trend === 'falling' ? 'Düşüyor' : 'Sabit';
-      detail = `CO₂ ${fmt(f.current)} ppm (${rate}). Önümüzdeki 2 saatte eşik aşımı beklenmiyor.`;
+      detail = `CO₂ ${fmt(f.current)} ppm; önümüzdeki 2 saatte sınırın aşılması beklenmiyor.`;
     }
     // Grafik için 2 dakikalık ortalamalar (MQ-135'in kısa oynamaları çizgiyi bozmasın)
     const pts = thin(i.history.co2.filter((p) => p.t >= i.now - 30 * MIN), 2 * MIN, 0);
@@ -249,8 +261,10 @@ function forecastCards(i: InsightInput, th: Thresholds): Insight[] {
       title: 'CO₂ tahmini',
       value,
       detail,
+      target: `Sınır: ${fmt(th.co2Warn)} ppm`,
+      method: `Son 10 dakikanın CO₂ ölçümlerine doğru uydurulur (en küçük kareler); eğim artış hızını verir (şu an ${rate}). Sınıra kalan süre = (sınır − şimdiki değer) ÷ hız. Grafikteki kesikli çizgi bu hızla devam ederse beklenen değerdir.`,
       severity,
-      chart: pts.length >= 2 ? { points: pts, projection, threshold: th.co2Warn, thresholdLabel: `Uyarı ${fmt(th.co2Warn)}`, unit: 'ppm', minSpan: 500 } : undefined,
+      chart: pts.length >= 2 ? { points: pts, projection, threshold: th.co2Warn, thresholdLabel: `Sınır ${fmt(th.co2Warn)}`, unit: 'ppm', minSpan: 500 } : undefined,
     });
   }
 
@@ -269,27 +283,37 @@ function forecastCards(i: InsightInput, th: Thresholds): Insight[] {
         value = tOut.minutesToLeave !== undefined ? minutesText(tOut.minutesToLeave) : 'Uygun';
         detail =
           tOut.minutesToLeave !== undefined
-            ? `Sınıf ${fmt(tOut.current, 1)} °C (${rate}); bu hızla ${minutesText(tOut.minutesToLeave)} sonra konfor aralığının (${range}) dışına çıkar.`
-            : `Sınıf ${fmt(tOut.current, 1)} °C, konfor aralığında (${range}) ve ${tOut.trend === 'steady' ? 'sabit' : 'yavaş değişiyor'}.`;
+            ? `Sıcaklık şu an uygun (${fmt(tOut.current, 1)} °C) ama ${tOut.ratePer10m > 0 ? 'yükseliyor' : 'düşüyor'}; böyle giderse ${afterText(tOut.minutesToLeave)} konfor aralığının dışına çıkar.`
+            : `Sıcaklık uygun (${fmt(tOut.current, 1)} °C) ve ${tOut.trend === 'steady' ? 'sabit' : 'yavaş değişiyor'}.`;
         severity = tOut.minutesToLeave !== undefined && tOut.minutesToLeave <= 30 ? 'warning' : 'good';
         break;
       case 'approaching':
         value = tOut.minutesToTarget !== undefined ? minutesText(tOut.minutesToTarget) : 'Yaklaşıyor';
-        detail = `Sınıf ${fmt(tOut.current, 1)} °C (${rate}); ${tOut.minutesToTarget !== undefined ? `${minutesText(tOut.minutesToTarget)} sonra` : 'zamanla'} ${fmt(tOut.target!)} °C'ye ulaşır.`;
+        detail = `Sınıf ${fmt(tOut.current, 1)} °C ve konfor aralığına doğru gidiyor; ${tOut.minutesToTarget !== undefined ? `${afterText(tOut.minutesToTarget)}` : 'zamanla'} ${fmt(tOut.target!)} °C'ye ulaşır.`;
         severity = 'warning';
         break;
       case 'away':
         value = 'Uzaklaşıyor';
-        detail = `Sınıf ${fmt(tOut.current, 1)} °C ve konfor aralığından (${range}) uzaklaşıyor (${rate}). Klimayı ya da pencereyi kontrol edin.`;
+        detail = `Sınıf ${fmt(tOut.current, 1)} °C ve konfor aralığından uzaklaşıyor. Klimayı ya da pencereyi kontrol edin.`;
         severity = 'serious';
         break;
       case 'stuck':
         value = 'Değişmiyor';
-        detail = `Sınıf ${fmt(tOut.current, 1)} °C, konfor aralığının (${range}) dışında ve düzelmiyor.`;
+        detail = `Sınıf ${fmt(tOut.current, 1)} °C; konfor aralığının dışında ve düzelmiyor.`;
         severity = 'serious';
         break;
     }
-    out.push({ id: 'temp-outlook', group: 'forecast', icon: 'thermometer', title: 'Sıcaklık gidişatı', value, detail, severity });
+    out.push({
+      id: 'temp-outlook',
+      group: 'forecast',
+      icon: 'thermometer',
+      title: 'Sıcaklık gidişatı',
+      value,
+      detail,
+      target: `Konfor aralığı: ${range}`,
+      method: `Son 10 dakikanın sınıf sıcaklığına (varsa DS18B20 termometre, yoksa DHT11) doğru uydurulur; eğim değişim hızını verir (şu an ${rate}). Aralığa kalan süre = (sınır − şimdiki değer) ÷ hız. Konfor aralığı ASHRAE 55'e göre Ayarlar'dan belirlenir.`,
+      severity,
+    });
   }
   return out;
 }
@@ -309,7 +333,7 @@ function ventilationCards(i: InsightInput, co2All: Point[], windowsAll: Point[])
       icon: 'window-open-variant',
       title: 'Havalandırma etkinliği',
       value: '—',
-      detail: 'Pencere açıldığında CO₂\'nin ne kadar ve ne hızla düştüğü burada ölçülür.',
+      detail: 'Pencere açıldığında CO₂\'nin ne kadar düştüğü burada ölçülür.',
       pending: true,
     });
   } else if (last.measuring) {
@@ -331,7 +355,9 @@ function ventilationCards(i: InsightInput, co2All: Point[], windowsAll: Point[])
       icon: 'window-open-variant',
       title: 'Havalandırma etkinliği',
       value: last.dropPct >= 0 ? `%${fmt(last.dropPct)} düşüş` : 'Düşmedi',
-      detail: `Pencere açıldı (${clockText(last.start)})${last.end ? ` ve ${durationText(last.end - last.start)} açık kaldı` : ' ve hâlâ açık'}. ${dur} içinde CO₂ ${fmt(last.startCo2)} → ${fmt(last.endCo2)} ppm (${fmt(Math.max(0, last.ratePerMin), 0)} ppm/dk).`,
+      detail: `${clockText(last.start)}'de pencere açılınca CO₂ ${dur} içinde %${fmt(Math.max(0, last.dropPct))} düştü${sev === 'good' ? '; havalandırma etkili.' : sev === 'warning' ? '; etkisi sınırlı, daha uzun ya da iki pencere birden açık tutun.' : '; havalandırma yetersiz kaldı.'}`,
+      target: 'İyi: %20 ve üstü düşüş',
+      method: `Pencere sensörü (MC-38) açılış anını verir. Açılıştaki CO₂ ile ${dur} sonraki CO₂ karşılaştırılır: ${fmt(last.startCo2)} → ${fmt(last.endCo2)} ppm, ortalama ${fmt(Math.max(0, last.ratePerMin), 0)} ppm/dk. Pencere ${last.end ? `${durationText(last.end - last.start)} açık kaldı` : 'hâlâ açık'}. Alttaki satırlar önceki açılışlardır.`,
       severity: sev,
       compare: [
         { label: 'Açılınca', value: last.startCo2, display: `${fmt(last.startCo2)} ppm` },
@@ -354,7 +380,7 @@ function ventilationCards(i: InsightInput, co2All: Point[], windowsAll: Point[])
       icon: 'autorenew',
       title: 'Hava değişim hızı',
       value: '—',
-      detail: 'Pencere en az 2 dakika açık kaldığında, CO₂\'nin düşüş eğrisinden odanın havasının saatte kaç kez yenilendiği hesaplanır.',
+      detail: 'Pencere en az 2 dakika açık kaldığında sınıfın havasının saatte kaç kez yenilendiği hesaplanır.',
       pending: true,
     });
   } else {
@@ -364,8 +390,10 @@ function ventilationCards(i: InsightInput, co2All: Point[], windowsAll: Point[])
       group: 'ventilation',
       icon: 'autorenew',
       title: 'Hava değişim hızı',
-      value: `${fmt(withAch.ach!, 1)} /sa`,
-      detail: `${clockText(withAch.start)} havalandırmasında oda havası saatte ~${fmt(withAch.ach!, 1)} kez yenilendi: ${lvl.label.toLocaleLowerCase('tr-TR')}. Sınıflar için hedef saatte en az 5. Hesap: ln(CO₂ − 420 ppm) eğrisinin eğimi (izleyici gaz yöntemi); içeride insan varken gerçek değer bundan biraz yüksektir.`,
+      value: `Saatte ${fmt(withAch.ach!, 1)} kez`,
+      detail: `${clockText(withAch.start)} havalandırmasında sınıfın havası saatte ${fmt(withAch.ach!, 1)} kez yenilendi: ${lvl.label.toLocaleLowerCase('tr-TR')}.`,
+      target: 'Hedef: saatte en az 5 kez',
+      method: 'İzleyici gaz yöntemi: pencere açıkken CO₂ fazlası (CO₂ − 420 ppm dış hava) üstel olarak azalır. ln(CO₂ − 420) eğrisinin eğimi saatlik hava değişim sayısını (ACH) verir. İçeride insan varken CO₂ üretimi sürdüğü için gerçek değer bundan biraz yüksektir. Hedef: Harvard "5 adımda sınıf havalandırma" rehberi.',
       severity: lvl.severity,
     });
   }
@@ -384,7 +412,7 @@ function occupancyCards(i: InsightInput, th: Thresholds, co2All: Point[], window
       icon: 'account-arrow-up-outline',
       title: 'Kişi başı CO₂ katkısı',
       value: '—',
-      detail: `Pencereler kapalıyken en az 10 dakika kişi sayısı ve CO₂ ölçümü gerekli. Fiziksel modele göre (150 m³ sınıf) kişi başına ~${fmt(model, 1)} ppm/dk beklenir.`,
+      detail: 'Pencereler kapalıyken en az 10 dakikalık kişi sayısı ve CO₂ ölçümü gerekli.',
       pending: true,
     });
   } else {
@@ -394,7 +422,9 @@ function occupancyCards(i: InsightInput, th: Thresholds, co2All: Point[], window
       icon: 'account-arrow-up-outline',
       title: 'Kişi başı CO₂ katkısı',
       value: `${fmt(est.ppmPerPersonMin, 1)} ppm/dk`,
-      detail: `Pencereler kapalıyken ölçülen ${est.n} dakikadan: her kişi CO₂'yi dakikada ~${fmt(est.ppmPerPersonMin, 1)} ppm artırıyor${est.r !== undefined ? ` (r = ${fmt(est.r, 2)})` : ''}. Fiziksel model (150 m³, kişi başı 0,0052 L/sn) ${fmt(model, 1)} ppm/dk öngörür; fark odanın gerçek hacmini ve sızıntıyı gösterir.`,
+      detail: `Pencereler kapalıyken sınıftaki her kişi CO₂'yi dakikada yaklaşık ${fmt(est.ppmPerPersonMin, 1)} ppm artırıyor. Kalabalık tahmini bu sayıyla yapılır.`,
+      target: `Fiziksel model: ${fmt(model, 1)} ppm/dk`,
+      method: `Pencereler kapalıyken geçen ${est.n} dakikada, CO₂'nin dakikalık artışı kişi sayısına karşı doğruya uydurulur; eğim kişi başı katkıdır${est.r !== undefined ? ` (uyum r = ${fmt(est.r, 2)})` : ''}. Fiziksel model 150 m³ sınıf ve kişi başı 0,0052 L/sn CO₂ üretimiyle ${fmt(model, 1)} ppm/dk öngörür; aradaki fark sınıfın gerçek hacmini ve hava sızıntısını gösterir.`,
       severity: undefined,
     });
   }
@@ -407,7 +437,7 @@ function occupancyCards(i: InsightInput, th: Thresholds, co2All: Point[], window
       icon: 'account-group',
       title: 'Kalabalığın etkisi',
       value: '—',
-      detail: i.people === 0 ? 'Sınıf boş.' : 'Kişi sayısı ya da CO₂ ölçümü bilinmiyor (kamera servisi çalışmalı).',
+      detail: i.people === 0 ? 'Sınıf boş; kalabalığın etkisi yok.' : 'Kişi sayısı ya da CO₂ ölçümü bilinmiyor (kamera servisi çalışmalı).',
       pending: i.people !== 0,
     });
   } else {
@@ -419,10 +449,14 @@ function occupancyCards(i: InsightInput, th: Thresholds, co2All: Point[], window
       title: 'Kalabalığın etkisi',
       value: cf.windowsOpen ? 'Pencere açık' : cf.minutesToWarn !== undefined ? minutesText(cf.minutesToWarn) : `+${fmt(cf.ratePerMin)} ppm/dk`,
       detail: cf.windowsOpen
-        ? `${cf.people} kişi dakikada ~${fmt(cf.ratePerMin)} ppm CO₂ ekliyor; pencere açık olduğu için seyreliyor.`
+        ? `Sınıfta ${cf.people} kişi var; pencere açık olduğu için ürettikleri CO₂ dışarı atılıyor.`
         : cf.minutesToWarn !== undefined
-          ? `${cf.people} kişiyle pencereler kapalı kalırsa CO₂ dakikada ~${fmt(cf.ratePerMin)} ppm artar ve ${minutesText(cf.minutesToWarn)} sonra ${fmt(th.co2Warn)} ppm aşılır (${basis}).`
-          : `${cf.people} kişi dakikada ~${fmt(cf.ratePerMin)} ppm CO₂ ekliyor (${basis}).`,
+          ? `Sınıfta ${cf.people} kişi var. Pencereler kapalı kalırsa ${afterText(cf.minutesToWarn)} CO₂ ${fmt(th.co2Warn)} ppm sınırını aşar.`
+          : t!.co2! >= th.co2Warn
+            ? `Sınıfta ${cf.people} kişi var; CO₂ zaten sınırın üstünde, pencere açılmalı.`
+            : `Sınıfta ${cf.people} kişi var; pencereler kapalı kalsa da önümüzdeki 2 saatte sınır aşılmaz.`,
+      target: `${cf.people} kişi · dakikada +${fmt(cf.ratePerMin)} ppm`,
+      method: `${cf.people} kişi × kişi başı katkı = dakikada ~${fmt(cf.ratePerMin)} ppm artış (${basis}). Sınıra kalan süre = (${fmt(th.co2Warn)} − şimdiki CO₂) ÷ bu hız. Pencere açıkken dış hava CO₂'yi seyrelttiği için süre hesaplanmaz.`,
       severity: !cf.windowsOpen && cf.minutesToWarn !== undefined && cf.minutesToWarn <= 20 ? 'warning' : undefined,
     });
   }
@@ -445,7 +479,7 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
     const lines: Insight['lines'] = [
       { text: `Klima çalışırken pencere açık: ${durationText(w.hvacWindowMin * MIN)}`, severity: w.hvacWindowMin ? 'warning' : 'good' },
       { text: `Sınıf boşken klima çalıştı: ${durationText(w.emptyHvacMin * MIN)}`, severity: w.emptyHvacMin ? 'warning' : 'good' },
-      { text: `Sınıf boşken ışıklar açık (aydınlık ≥ ${fmt(th.luxMin)} lx): ${durationText(w.emptyLightsMin * MIN)}`, severity: w.emptyLightsMin ? 'warning' : 'good' },
+      { text: `Sınıf boşken ışıklar açık: ${durationText(w.emptyLightsMin * MIN)}`, severity: w.emptyLightsMin ? 'warning' : 'good' },
     ];
     const total = w.hvacWasteMin + w.emptyLightsMin;
     out.push({
@@ -454,7 +488,11 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
       icon: 'lightning-bolt-outline',
       title: 'Bugünkü enerji israfı',
       value: total ? `≈ ${fmt(w.kWh, 1)} kWh` : 'Yok',
-      detail: `Bugün ölçülen ${durationText(w.coveredMin * MIN)} içinde. Tahmin ${fmt(2.5, 1)} kW klima ve ${fmt(0.4, 1)} kW aydınlatma varsayımıyla; kişi sayısı bilinmeyen dakikalar "boş sınıf" sayılmaz.`,
+      detail: total
+        ? `Bugün klima ve ışıklar toplam ${durationText(total * MIN)} boşa çalıştı; yaklaşık ${fmt(w.kWh, 1)} kWh enerji israf edildi. Ayrıntı aşağıda.`
+        : 'Bugün klima ya da ışıkların boşa çalıştığı bir an olmadı.',
+      target: 'Hedef: 0 kWh',
+      method: `Bugün ölçülen ${durationText(w.coveredMin * MIN)} dakika dakika incelenir: klima çalışırken pencere açıksa ya da sınıf boşsa klima, sınıf boşken ortam ${fmt(th.luxMin)} lx'ten aydınlıksa ışıklar boşa çalışmış sayılır. Enerji ${fmt(2.5, 1)} kW klima ve ${fmt(0.4, 1)} kW aydınlatma gücü varsayımıyla hesaplanır. Kişi sayısı bilinmeyen dakikalar "boş sınıf" sayılmaz.`,
       severity: w.kWh >= 1 ? 'serious' : total ? 'warning' : 'good',
       lines,
     });
@@ -484,7 +522,9 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
         icon: 'air-conditioner',
         title: 'Klima verimliliği',
         value: 'Kapalı',
-        detail: `Menfez ${fmt(ductNow, 1)} °C, sınıf ${fmt(roomNow, 1)} °C (fark ${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d), 1)} °C). Klimanın çalışıyor sayılması için menfez sınıftan en az ${fmt(HVAC_DELTA)} °C sıcak ya da soğuk olmalı.`,
+        detail: `Klima şu an çalışmıyor: menfezden gelen hava sınıfla neredeyse aynı sıcaklıkta (fark ${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d), 1)} °C).`,
+        target: `Çalışıyor sayılması için fark: ±${fmt(HVAC_DELTA)} °C`,
+        method: `Klima menfezindeki DS18B20 (${fmt(ductNow, 1)} °C) sınıf termometresiyle (${fmt(roomNow, 1)} °C) karşılaştırılır. Menfez sınıftan en az ${fmt(HVAC_DELTA)} °C sıcaksa klima ısıtıyor, ${fmt(HVAC_DELTA)} °C soğuksa soğutuyor sayılır. Klima kapalıyken fark sensör hatası ve tavanda toplanan sıcak hava yüzünden 2–2,5 °C'ye çıkabilir; eşik bu yüzden ${fmt(HVAC_DELTA)} °C'dir.`,
       });
     }
   } else {
@@ -492,7 +532,7 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
     const change = `${s.roomChange > 0 ? '+' : ''}${fmt(s.roomChange, 1)} °C`;
     const judge =
       s.effective === undefined
-        ? `Etkisi ${Math.ceil(15 - s.minutes)} dk sonra değerlendirilecek.`
+        ? `Etkisi ${Math.ceil(HVAC_JUDGE_MIN - s.minutes)} dk sonra değerlendirilecek.`
         : s.effective
           ? 'Klima odayı etkili şekilde değiştiriyor.'
           : `Klima ${Math.round(s.minutes)} dk'dır çalışıyor ama sınıf yeterince ${s.mode === 'heating' ? 'ısınmıyor' : 'soğumuyor'}: pencere açık olabilir, kapı açık kalmış olabilir ya da filtre tıkalı olabilir.`;
@@ -502,7 +542,9 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
       icon: 'air-conditioner',
       title: 'Klima verimliliği',
       value: change,
-      detail: `Klima ${durationText(s.minutes * MIN)} süredir ${verb} (menfez − sınıf: ${fmt(s.delta, 1)} °C). O zamandan beri sınıf ${change} değişti (${fmt(s.ratePer10m, 1)} °C/10 dk). ${judge}`,
+      detail: `Klima ${durationText(s.minutes * MIN)} süredir ${verb}; sınıf o zamandan beri ${change} değişti. ${judge}`,
+      target: `Hedef: 10 dakikada en az ${fmt(HVAC_MIN_EFFECT_PER_10M, 1)} °C değişim`,
+      method: `Klimanın açıldığı an, menfez ile sınıf sıcaklığı arasındaki fark ${fmt(HVAC_DELTA)} °C'yi aştığı andır (şu an fark ${fmt(s.delta, 1)} °C). O andan beri sınıfın sıcaklık değişim hızı ${fmt(s.ratePer10m, 1)} °C/10 dk. Klima en az ${HVAC_JUDGE_MIN} dakika çalıştıktan sonra bu hız 10 dakikada ${fmt(HVAC_MIN_EFFECT_PER_10M, 1)} °C'nin altındaysa "etkisiz" sayılır.`,
       severity: s.effective === false ? 'serious' : s.effective ? 'good' : undefined,
     });
   }
@@ -517,7 +559,10 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
       icon: 'white-balance-sunny',
       title: 'Gün ışığı',
       value: `${fmt(light.lux)} lx`,
-      detail: 'Son 30 dakikada ışıkların açılıp kapandığı görülmedi. Işıklar açılıp kapandığında aydınlıktaki ani değişimden gün ışığının payı hesaplanır.',
+      detail: `Sınıfta ${fmt(light.lux)} lx ışık var${light.lux >= th.luxMin ? ', yeterli' : `, ${fmt(th.luxMin)} lx'in altında`}. Işıklar açılıp kapandığında gün ışığının payı ayrıca hesaplanır.`,
+      target: `Hedef: en az ${fmt(th.luxMin)} lx`,
+      method: LIGHT_METHOD,
+      severity: light.lux >= th.luxMin ? 'good' : 'warning',
     });
   } else if (light.lightsOn) {
     const enough = light.daylightLux! >= th.luxMin;
@@ -528,8 +573,10 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
       title: 'Gün ışığı',
       value: enough ? 'Işıklar gereksiz' : 'Işıklar gerekli',
       detail: enough
-        ? `Işıklar açıldı (${clockText(light.lastSwitch!.t)}, +${fmt(light.lastSwitch!.stepLx)} lx). Onlar olmadan da ~${fmt(light.daylightLux!)} lx gün ışığı var; ${fmt(th.luxMin)} lx yeterli. Işıkları kapatabilirsiniz.`
-        : `Işıklar açık (+${fmt(light.lastSwitch!.stepLx)} lx). Gün ışığı tek başına ~${fmt(light.daylightLux!)} lx; ${fmt(th.luxMin)} lx için ışıklar gerekli.`,
+        ? `Gün ışığı tek başına yeterli (~${fmt(light.daylightLux!)} lx); ışıkları kapatabilirsiniz.`
+        : `Gün ışığı tek başına ~${fmt(light.daylightLux!)} lx; yeterli ışık için lambalar gerekli.`,
+      target: `Hedef: en az ${fmt(th.luxMin)} lx`,
+      method: `${LIGHT_METHOD} Son açılış ${clockText(light.lastSwitch!.t)}'de, ışık +${fmt(light.lastSwitch!.stepLx)} lx arttı; gün ışığı = şimdiki ${fmt(light.lux)} lx − ${fmt(light.lastSwitch!.stepLx)} lx.`,
       severity: enough ? 'warning' : 'good',
     });
   } else {
@@ -539,12 +586,17 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
       icon: 'white-balance-sunny',
       title: 'Gün ışığı',
       value: `${fmt(light.lux)} lx`,
-      detail: `Işıklar kapandı (${clockText(light.lastSwitch!.t)}); şu an yalnızca gün ışığı var${light.lux < th.luxMin ? `, ${fmt(th.luxMin)} lx'in altında: ışıkları açın` : ' ve yeterli'}.`,
+      detail: `Işıklar kapalı (${clockText(light.lastSwitch!.t)}'den beri); ${light.lux < th.luxMin ? 'gün ışığı yetersiz, ışıkları açın' : 'gün ışığı yeterli'}.`,
+      target: `Hedef: en az ${fmt(th.luxMin)} lx`,
+      method: LIGHT_METHOD,
       severity: light.lux < th.luxMin ? 'warning' : 'good',
     });
   }
   return out;
 }
+
+const LIGHT_METHOD =
+  'Işık sensörleri (BH1750) her ölçümde ışığı lüks (lx) cinsinden verir. Gün ışığı yavaş değişir, lamba ise bir anda açılır; bu yüzden ışıktaki ani basamaklar lambaların açılıp kapandığını gösterir. Lambalar açıkken gün ışığı = şimdiki ışık − açılıştaki basamak.';
 
 function qualityCards(i: InsightInput): Insight[] {
   const out: Insight[] = [];
@@ -563,10 +615,11 @@ function qualityCards(i: InsightInput): Insight[] {
     group: 'quality',
     icon: 'pulse',
     title: 'Ani değişimler (30 dk)',
-    value: anomalies.length ? `${spikes.length} gürültü · ${steps.length} olay` : 'Yok',
+    value: anomalies.length ? `${spikes.length} hata · ${steps.length} olay` : 'Yok',
     detail: anomalies.length
-      ? 'Tek ölçümlük sıçrayıp geri dönen değerler sensör gürültüsüdür ve kararlarda dikkate alınmamalı; yeni seviyede kalan değişimler gerçek olaylardır.'
-      : 'Son 30 dakikada ani sıçrama ya da basamak görülmedi.',
+      ? `Son 30 dakikada ${spikes.length ? `${spikes.length} sensör hatası (sıçrayıp geri dönen değer)` : 'sensör hatası yok'}${steps.length ? ` ve ${steps.length} gerçek olay (ör. pencere açıldı)` : ''} görüldü.`
+      : 'Son 30 dakikada ani sıçrama görülmedi; sensörler tutarlı ölçüyor.',
+    method: 'Her düğümün ölçümleri tek tek incelenir. Bir değer bir anda sıçrayıp hemen eski seviyesine dönüyorsa bu sensör gürültüsüdür ve kararlarda dikkate alınmaz. Yeni seviyede kalan ani değişim ise gerçek bir olaydır (pencere açıldı, ışık yandı, kalabalık girdi).',
     severity: spikes.length >= 3 ? 'warning' : 'good',
     lines: anomalies.slice(0, 5).map(anomalyLine),
   });
@@ -582,7 +635,10 @@ function qualityCards(i: InsightInput): Insight[] {
       icon: 'compare-horizontal',
       title: 'Sol ↔ Sağ karşılaştırması',
       value: diff.length ? `${diff.length} fark` : 'Tutarlı',
-      detail: 'Sınıfın iki yanındaki aynı tür sensörlerin son 10 dakikalık ortalamaları karşılaştırılır.',
+      detail: diff.length
+        ? `${diff.length} ölçümde iki yan arasında fark var; ayrıntı aşağıda.`
+        : 'Sınıfın iki yanındaki sensörler birbirine yakın ölçüyor.',
+      method: 'Aynı ölçümü yapan iki düğümün (Sol ↔ Sağ, sıcaklık/nemde Orta ↔ Sağ) son 10 dakikalık ortalamaları karşılaştırılır. Fark varsa ve iki değer birlikte değişiyorsa bu bir sensörün kaymasıdır (kalibrasyon); farklı değişiyorsa sınıfın iki yanı gerçekten farklıdır.',
       severity: diff.some((s) => s.verdict === 'offset') ? 'warning' : 'good',
       lines: sides.map((s) => ({ text: `${METRICS[s.metric].label}: ${s.text}`, severity: s.severity })),
     });
@@ -599,7 +655,9 @@ function qualityCards(i: InsightInput): Insight[] {
       icon: 'access-point-network',
       title: 'Düğüm güvenilirliği',
       value: `%${fmt(minUp, minUp >= 99.95 ? 0 : 1)}`,
-      detail: 'Bu cihaz bağlı kaldığı süre boyunca düğümlerin bağlantıda kalma oranı ve Wi-Fi sinyal gücü (en düşük oran gösterilir).',
+      detail: minUp >= 99 ? 'Üç düğüm de kesintisiz veri gönderiyor.' : `En zayıf düğüm zamanın %${fmt(minUp, 1)}'inde bağlı kaldı; ayrıntı aşağıda.`,
+      target: 'Hedef: %99 ve üstü',
+      method: 'Bu cihaz açık kaldığı süre boyunca her düğümden gelen paketler izlenir: beklenen sürede paket gelmeyen aralıklar kesinti sayılır. Değer en düşük bağlantı oranıdır. Sinyal gücü (RSSI) düğümün Wi-Fi bağlantısını gösterir: −60 dBm üstü çok iyi, −80 dBm altı zayıftır.',
       severity: rel.reduce<Severity>((s, r) => (r.severity === 'serious' ? 'serious' : s === 'serious' ? s : r.severity === 'warning' ? 'warning' : s), 'good'),
       lines: rel.map((r) => ({
         text: `${r.label}: %${fmt(r.uptimePct, 1)} bağlı · ${r.drops} kesinti${r.rssiAvg !== undefined ? ` · sinyal ${r.signal} (${fmt(r.rssiAvg)} dBm)` : ''} · ${durationText(r.observedMs)} izlendi`,
@@ -656,7 +714,10 @@ function outcomeCards(i: InsightInput, th: Thresholds, co2All: Point[], windowsA
       icon: 'check-decagram-outline',
       title: 'Önerilerin sonucu',
       value: decided.length ? `${followed}/${decided.length} uygulandı` : 'İzleniyor',
-      detail: 'Öneriden sonraki 30 dakikada beklenen eylem (pencere, ışık, klima) yapıldı mı ve ölçümler düzeldi mi.',
+      detail: decided.length
+        ? `Sonuçlanan ${decided.length} öneriden ${followed} tanesi uygulandı.`
+        : 'Öneriler izleniyor; sonuç 30 dakika içinde belli olur.',
+      method: 'Uygulama bir öneri verdiğinde (ör. "pencereyi açın"), sonraki 30 dakikada beklenen eylemin (pencere, ışık, klima) yapılıp yapılmadığı sensörlerden izlenir ve ölçümün düzelip düzelmediği ölçülür. Eylem yapılmadan sorun geçtiyse "kendiliğinden düzeldi" sayılır.',
       severity: decided.length ? (followed / decided.length >= 0.5 ? 'good' : 'warning') : undefined,
       lines: outcomes.slice(0, 6).map((o) => ({
         text: `${clockText(o.span.start)} · ${o.span.title} → ${OUTCOME_TEXT[o.status]}${o.actedAt && o.status === 'followed' ? ` (${durationText(o.actedAt - o.span.start)} sonra)` : ''}${o.effect ? `; ${o.effect}` : ''}`,

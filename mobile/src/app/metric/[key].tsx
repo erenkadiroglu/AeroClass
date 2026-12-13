@@ -7,10 +7,11 @@ import { MetricChart } from '@/components/MetricChart';
 import { Segmented } from '@/components/Segmented';
 import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
-import { formatValue, metricGuides, METRICS } from '@/domain/metrics';
-import { nodeLabel, compareNodes, HVAC_DELTA, HVAC_TEXT, hvacMode, roomReference } from '@/domain/nodes';
+import { formatValue, metricGuides, metricNoGuideText, METRICS, metricTarget } from '@/domain/metrics';
+import { nodeLabel, compareNodes, HVAC_TEXT, hvacMode, roomReference } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
 import type { MetricKey, SensorMetricKey } from '@/domain/types';
+import { useMissingReason } from '@/hooks/useMissing';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { RANGES, useSeries, type RangeKey } from '@/hooks/useSeries';
 import { useLive } from '@/store/live';
@@ -27,6 +28,8 @@ export default function MetricDetail() {
   const def = METRICS[metric];
   const [range, setRange] = useState<RangeKey>('30m');
   const thresholds = useSettings((s) => s.thresholds);
+  const missingReason = useMissingReason();
+  const target = metricTarget(metric, thresholds);
   const t = useLive((s) => s.telemetry);
   const occ = useOccupancy();
   const vision = useLive((s) => s.nodes.vision);
@@ -69,6 +72,19 @@ export default function MetricDetail() {
         </Txt>
         {severity ? <StatusTag severity={severity} /> : null}
       </View>
+      {value === undefined ? (
+        <Txt variant="smallStrong" color={c.status.warning} style={{ marginBottom: space.sm }}>
+          Veri yok: {missingReason(metric)}
+        </Txt>
+      ) : null}
+      {target ? (
+        <View style={[styles.target, { backgroundColor: c.raised }]}>
+          <Icon name="bullseye-arrow" size={14} color={c.textDim} />
+          <Txt variant="micro" tone="dim" style={{ fontSize: 12.5 }}>
+            {target}
+          </Txt>
+        </View>
+      ) : null}
       <Txt tone="dim">{def.description}</Txt>
       <Txt variant="small" tone="faint" style={{ marginTop: space.sm }}>
         Sensör: {def.sensor}
@@ -105,12 +121,11 @@ export default function MetricDetail() {
       <MetricChart metric={metric} range={range} value={value} height={220} />
 
       <Txt variant="heading" style={{ marginTop: space.xl, marginBottom: space.sm }}>
-        Eşikler
+        Sınırlar
       </Txt>
       {guides.length === 0 ? (
         <Txt tone="dim">
-          Bu ölçüm için iyi/kötü eşiği yok. Menfez sıcaklığı sınıfın ısısıyla karşılaştırılarak klimanın çalışma durumu
-          çıkarılır: menfez sınıftan en az {HVAC_DELTA} °C sıcaksa ısıtıyor, {HVAC_DELTA} °C soğuksa soğutuyor sayılır.
+          {metricNoGuideText(metric)}
           {hvac ? ` Şu an: ${HVAC_TEXT[hvac]}.` : ''}
         </Txt>
       ) : null}
@@ -172,6 +187,7 @@ export default function MetricDetail() {
 }
 
 const styles = StyleSheet.create({
+  target: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, marginBottom: space.sm },
   pad: { padding: space.lg, paddingBottom: space.xxl * 2 },
   hero: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.md },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },

@@ -4,6 +4,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } fr
 
 import { CameraPreview } from '@/components/CameraPreview';
 import { Icon } from '@/components/Icon';
+import { MetricChart } from '@/components/MetricChart';
+import { Segmented } from '@/components/Segmented';
 import { Txt } from '@/components/Txt';
 import { cameraChecks, hostOf, type CheckState } from '@/domain/camera';
 import { OCCUPANCY_STATE_TEXT, occupancyAgeMs, occupancyFreshness } from '@/domain/occupancy';
@@ -13,6 +15,7 @@ import type { Severity } from '@/domain/types';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useNow } from '@/hooks/useNow';
 import { useOccupancy } from '@/hooks/useOccupancy';
+import { RANGES, type RangeKey } from '@/hooks/useSeries';
 import { sendVisionCommand } from '@/services/runtime';
 import { useLive } from '@/store/live';
 import { useSettings } from '@/store/settings';
@@ -79,6 +82,7 @@ export default function CameraScreen() {
   const [error, setError] = useState<string>();
   // Canlı görüntü yalnızca kullanıcı açınca bağlanır (pil, işlemci ve gizlilik için); ekrandan çıkınca kapanır.
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [range, setRange] = useState<RangeKey>('30m');
   const appActive = useAppActive();
   const servicePaused = !!vision?.paused;
 
@@ -133,6 +137,9 @@ export default function CameraScreen() {
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.pad}>
       <Stack.Screen options={{ title: 'Kişi sayımı' }} />
+      <Txt tone="dim" style={{ marginBottom: space.md }}>
+        Tapo C200 kamera ve YOLO ile anonim kişi sayısı. Görüntü bilgisayarda işlenir, yalnızca sayı gönderilir.
+      </Txt>
 
       {source === 'simulation' ? (
         <View style={[styles.note, { backgroundColor: c.raised }]}>
@@ -184,6 +191,18 @@ export default function CameraScreen() {
           </View>
         ) : null}
       </Card>
+
+      {/* Kişi sayısının zaman içindeki değişimi (ayrı ekrana gitmeden) */}
+      <Txt variant="heading" style={styles.h}>
+        Kişi sayısı grafiği
+      </Txt>
+      <Txt variant="small" tone="dim" style={{ marginTop: -space.xs, marginBottom: space.md }}>
+        Sınıftaki kişi sayısının zaman içindeki değişimi
+      </Txt>
+      <View style={{ marginBottom: space.md }}>
+        <Segmented accessibilityLabel="Zaman aralığı" value={range} onChange={setRange} options={RANGES.map(({ value, label }) => ({ value, label }))} />
+      </View>
+      <MetricChart metric="people" range={range} height={200} bare />
 
       {/* Canlı görüntü (yalnızca yerel ağ) */}
       <Txt variant="heading" style={styles.h}>
@@ -321,7 +340,6 @@ export default function CameraScreen() {
       </View>
 
       <View style={{ gap: space.sm, marginTop: space.lg }}>
-        <LinkRow icon="chart-line" label="Kişi sayısı grafiği" onPress={() => router.push({ pathname: '/metric/[key]', params: { key: 'people' } })} />
         {checks[0]?.state !== 'ok' ? <LinkRow icon="lan-connect" label="Bağlantı ayarları" onPress={() => router.navigate('/settings')} /> : null}
       </View>
 

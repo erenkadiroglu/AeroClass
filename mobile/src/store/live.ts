@@ -135,7 +135,15 @@ export function pushPoint(arr: Point[], p: Point, windowMs: number): Point[] {
   while (start < arr.length && arr[start]!.t < cutoff) start++;
   const next = start > 0 ? arr.slice(start) : arr.slice();
   const last = next.at(-1);
-  if (last && p.t >= last.t && p.t - last.t < SAME_POINT_MS) next[next.length - 1] = p;
+  if (last && p.t < last.t) {
+    // Geç gelen nokta (ör. en taze düğüm sustuğunda birleşik zaman geri gider): sıraya yerleştir, grafik geri sarmasın.
+    let i = next.length - 1;
+    while (i >= 0 && next[i]!.t > p.t) i--;
+    if (i >= 0 && p.t - next[i]!.t < SAME_POINT_MS) next[i] = p;
+    else next.splice(i + 1, 0, p);
+    return next;
+  }
+  if (last && p.t - last.t < SAME_POINT_MS) next[next.length - 1] = p;
   else next.push(p);
   return next;
 }

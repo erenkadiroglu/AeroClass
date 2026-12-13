@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { TREND_ICON, TREND_TEXT, type SeriesAnalysis } from '@/domain/analysis';
-import { formatValue, metricGuides, METRICS } from '@/domain/metrics';
+import { slopeText, TREND_ICON, TREND_TEXT, type SeriesAnalysis } from '@/domain/analysis';
+import { combineText, formatValue, metricGoodBand, metricGuides, METRICS, metricTarget } from '@/domain/metrics';
 import type { MetricKey, Severity } from '@/domain/types';
 import { useNodeSeries, useSeries, type RangeKey } from '@/hooks/useSeries';
 import { useSettings } from '@/store/settings';
@@ -15,14 +15,6 @@ import { LineChart, type ChartSeries } from './LineChart';
 import { StatusTag } from './StatusTag';
 import { Txt } from './Txt';
 
-/** "+45 ppm / 10 dk" gibi işaretli eğim. */
-export function slopeText(metric: MetricKey, a: SeriesAnalysis): string {
-  const def = METRICS[metric];
-  const d = Math.max(def.decimals, Math.abs(a.slopePer10m) < 1 ? 1 : 0);
-  const v = num(Math.abs(a.slopePer10m), d);
-  return `${a.slopePer10m >= 0 ? '+' : '−'}${v} ${def.unit} / 10 dk`.replace('  ', ' ');
-}
-
 /** Aralık analizi: en düşük / ortalama / en yüksek, eğilim ve eşik dışında geçen süre. */
 export function SeriesAnalysisGrid({ metric, analysis }: { metric: MetricKey; analysis?: SeriesAnalysis }) {
   const c = useTheme();
@@ -34,7 +26,7 @@ export function SeriesAnalysisGrid({ metric, analysis }: { metric: MetricKey; an
       </Txt>
       <View style={styles.cellValue}>
         {extra}
-        <Txt variant="smallStrong" tabular numberOfLines={1}>
+        <Txt variant="smallStrong" tabular numberOfLines={2} style={{ flexShrink: 1 }}>
           {value}
         </Txt>
       </View>
@@ -60,7 +52,7 @@ export function SeriesAnalysisGrid({ metric, analysis }: { metric: MetricKey; an
         {cell('Değişim hızı', a && a.n > 1 ? slopeText(metric, a) : '—')}
         {a?.outShare !== undefined
           ? cell(
-              'Eşik dışında',
+              'İyi aralık dışında',
               `%${num(a.outShare * 100)}${a.exceedances ? ` · ${a.exceedances} kez` : ''}`,
               <View style={[styles.dot, { backgroundColor: outColor }]} />,
             )
@@ -97,6 +89,7 @@ export function MetricChart({
   severity,
   height = 160,
   framed = true,
+  bare = false,
 }: {
   metric: MetricKey;
   range: RangeKey;
@@ -104,10 +97,13 @@ export function MetricChart({
   severity?: Severity;
   height?: number;
   framed?: boolean;
+  /** Başlık satırı (ad, anlık değer) gizlenir; değer sayfada zaten büyük gösteriliyorsa (Kişi sayımı) */
+  bare?: boolean;
 }) {
   const c = useTheme();
   const thresholds = useSettings((s) => s.thresholds);
   const def = METRICS[metric];
+  const band = metricGoodBand(metric, thresholds);
   const { points, ms, analysis } = useSeries(metric, range);
   const nodeSeries = useNodeSeries(metric, range);
   const [split, setSplit] = useState(false);
@@ -117,7 +113,7 @@ export function MetricChart({
 
   return (
     <View style={[framed && [styles.box, { backgroundColor: c.surface, borderColor: c.line }], { gap: space.md }]}>
-      <View style={styles.head}>
+      <View style={[styles.head, bare && { display: 'none' }]}>
         <Icon name={def.icon} size={20} color={c.textDim} />
         <Txt variant="bodyStrong" style={{ flex: 1 }}>
           {def.label}
@@ -129,7 +125,7 @@ export function MetricChart({
       </View>
       {canSplit ? (
         <View style={styles.toolbar}>
-          {series ? <SeriesLegend items={series} /> : <Txt variant="micro" tone="faint">{`${nodeSeries.length} düğümün ortalaması`}</Txt>}
+          {series ? <SeriesLegend items={series} /> : <Txt variant="micro" tone="faint">{combineText(metric, nodeSeries.length)}</Txt>}
           <Pressable
             onPress={() => setSplit((v) => !v)}
             accessibilityRole="switch"
@@ -153,18 +149,29 @@ export function MetricChart({
         windowMs={ms}
         domain={def.domain}
         guides={metricGuides(metric, thresholds)}
+        band={band}
         unit={def.unit}
         decimals={def.decimals}
         height={height}
         series={series}
         accessibilityLabel={`${def.label} grafiği`}
       />
+      {band ? (
+        <View style={styles.bandKey}>
+          <View style={[styles.bandSwatch, { backgroundColor: c.status.good }]} />
+          <Txt variant="micro" tone="dim">
+            İyi aralık · {metricTarget(metric, thresholds)}
+          </Txt>
+        </View>
+      ) : null}
       <SeriesAnalysisGrid metric={metric} analysis={analysis} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  bandKey: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: -space.xs },
+  bandSwatch: { width: 14, height: 10, borderRadius: 3, opacity: 0.3 },
   box: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   row: { flexDirection: 'row', gap: space.md },

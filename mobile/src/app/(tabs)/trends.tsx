@@ -21,7 +21,7 @@ export default function Trends() {
   const values = metricValues(t, occ.people);
 
   return (
-    <Screen title="Grafikler" subtitle="Dokunup kaydırarak değerleri okuyun; eğilim ve eşik dışı süre her grafiğin altında" right={<ConnectionBadge />}>
+    <Screen title="Grafikler" subtitle="Dokunup kaydırarak değerleri okuyun; eğilim ve iyi aralık dışı süre her grafiğin altında" right={<ConnectionBadge />}>
       <View style={{ marginTop: space.md, marginBottom: space.lg }}>
         <Segmented accessibilityLabel="Zaman aralığı" value={range} onChange={setRange} options={RANGES.map(({ value, label }) => ({ value, label }))} />
       </View>

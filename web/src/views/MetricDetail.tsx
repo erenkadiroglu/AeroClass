@@ -1,20 +1,22 @@
 import { useState } from 'react';
 
-import { formatValue, metricGuides, METRICS, metricValues } from '@/domain/metrics';
-import { compareNodes, HVAC_DELTA, HVAC_TEXT, hvacMode, nodeLabel, roomReference } from '@/domain/nodes';
+import { formatValue, metricGuides, metricNoGuideText, METRICS, metricTarget, metricValues } from '@/domain/metrics';
+import { compareNodes, HVAC_TEXT, hvacMode, nodeLabel, roomReference } from '@/domain/nodes';
 import type { MetricKey, SensorMetricKey } from '@/domain/types';
+import { useMissingReason } from '@/hooks/useMissing';
 import { useNow } from '@/hooks/useNow';
 import { RANGES, useSeries, type RangeKey } from '@/hooks/useSeries';
 import { useOccupancy } from '@/hooks/useOccupancy';
 import { useLive } from '@/store/live';
 import { ago, clock } from '@/utils/format';
 
+import { Icon } from '~/components/Icon';
 import { ConnectionBadge, Section, Segmented, StatusTag } from '~/components/ui';
 import { useSettings } from '~/store/settings';
 
 import { MetricChart } from './Trends';
 
-/** Mobildeki ölçüm detay ekranı (`metric/[key]`): açıklama, grafik, eşikler ve son değerler. */
+/** Mobildeki ölçüm detay ekranı (`metric/[key]`): açıklama, grafik, sınırlar ve son değerler. */
 export function MetricDetail({ metricKey }: { metricKey?: string }) {
   const metric = (metricKey && metricKey in METRICS ? metricKey : 'co2') as MetricKey;
   const def = METRICS[metric];
@@ -28,6 +30,7 @@ export function MetricDetail({ metricKey }: { metricKey?: string }) {
   const recent = points.slice(-8).reverse();
   const now = useNow(1000);
   const sensors = useLive((s) => s.sensors);
+  const missingReason = useMissingReason();
   const nodeRows =
     metric === 'people'
       ? []
@@ -59,6 +62,17 @@ export function MetricDetail({ metricKey }: { metricKey?: string }) {
             </span>
             {severity ? <StatusTag severity={severity} /> : null}
           </div>
+          {value === undefined ? (
+            <div className="t-small strong" style={{ color: 'var(--warning-ink)' }}>
+              Veri yok: {missingReason(metric)}
+            </div>
+          ) : null}
+          {metricTarget(metric, thresholds) ? (
+            <span className="ins-target" style={{ alignSelf: 'flex-start' }}>
+              <Icon name="bullseye-arrow" size={15} />
+              {metricTarget(metric, thresholds)}
+            </span>
+          ) : null}
           <div className="dim">{def.description}</div>
           <div className="t-small faint">Sensör: {def.sensor}</div>
           <Segmented label="Zaman aralığı" value={range} onChange={setRange} options={RANGES.map(({ value, label }) => ({ value, label }))} />
@@ -85,12 +99,12 @@ export function MetricDetail({ metricKey }: { metricKey?: string }) {
               </div>
             </Section>
           ) : null}
-          <Section title="Eşikler">
+          <Section title="Sınırlar" hint={metricTarget(metric, thresholds)}>
             <div className="card" style={{ paddingTop: 6, paddingBottom: 6 }}>
               {guides.length === 0 ? (
                 <p className="t-small dim" style={{ margin: '8px 0' }}>
-                  Bu ölçüm için iyi/kötü eşiği yok. Menfez sıcaklığı sınıfın ısısıyla karşılaştırılarak klimanın çalışma durumu çıkarılır: menfez
-                  sınıftan en az {HVAC_DELTA} °C sıcaksa ısıtıyor, {HVAC_DELTA} °C soğuksa soğutuyor sayılır.{hvac ? ` Şu an: ${HVAC_TEXT[hvac]}.` : ''}
+                  {metricNoGuideText(metric)}
+                  {hvac ? ` Şu an: ${HVAC_TEXT[hvac]}.` : ''}
                 </p>
               ) : null}
               {guides.map((g) => (

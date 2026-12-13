@@ -2,7 +2,7 @@ import type { Point } from '../analysis';
 import type { Advice } from '../evaluate';
 import { hvacMode } from '../nodes';
 import type { Severity, Thresholds } from '../types';
-import { MIN, valueAt } from './series';
+import { durationText, MIN, valueAt } from './series';
 
 /**
  * Önerinin sonucu: uygulama "pencereyi açın" dedikten sonra pencere açıldı mı, açıldıysa CO₂ ne kadar düştü?
@@ -136,7 +136,7 @@ export function adviceOutcomes(spans: AdviceSpan[], s: OutcomeSeries, th: Thresh
         effect = pct > 0 ? `CO₂ ${Math.round((t1 - actedAt) / MIN)} dk'da ${fmtPct(pct)} düştü` : 'CO₂ düşmedi';
       }
     } else if (actedAt !== undefined && rule.action === 'level' && span.end !== undefined) {
-      effect = `${Math.round((span.end - span.start) / MIN)} dk'da normale döndü`;
+      effect = `${durationText(span.end - span.start)} içinde normale döndü`;
     }
 
     let status: AdviceOutcome['status'];

@@ -10,6 +10,7 @@ import {
   lessonReportText,
   longDate,
   recorderText,
+  reportHtml,
   reportNumber as num,
   scoreChange,
   shortDay,
@@ -26,19 +27,11 @@ import { useSettings } from '~/store/settings';
 import { Icon } from './Icon';
 import { SectionLabel, Stat } from './kit';
 
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
-
-/** Raporu yeni pencerede düz sayfa olarak açar ve yazdırma penceresini getirir ("PDF olarak kaydet" de buradan). */
-function printText(title: string, text: string) {
-  const w = window.open('', '_blank', 'width=720,height=900');
+/** Raporu yeni pencerede yazdırılabilir sayfa olarak açar ve yazdırma penceresini getirir ("PDF olarak kaydet" de buradan). */
+function printText(text: string) {
+  const w = window.open('', '_blank', 'width=760,height=960');
   if (!w) return false;
-  const [head, ...rest] = text.split('\n');
-  w.document.write(
-    `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>` +
-      '<style>body{font:14px/1.55 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0 0 12px}' +
-      'pre{white-space:pre-wrap;font:inherit;margin:0}</style></head>' +
-      `<body><h1>${escapeHtml(head ?? title)}</h1><pre>${escapeHtml(rest.join('\n'))}</pre></body></html>`,
-  );
+  w.document.write(reportHtml(text, new Date()));
   w.document.close();
   w.focus();
   w.print();
@@ -59,7 +52,7 @@ function ShareBar({ title, file, text, primary }: { title: string; file: string;
   const [copied, setCopied] = useState(false);
   return (
     <div className="rep-actions">
-      <button type="button" className={`btn${primary ? ' primary' : ' small'}`} onClick={() => printText(title, text())}>
+      <button type="button" className={`btn${primary ? ' primary' : ' small'}`} onClick={() => printText(text())}>
         <Icon name="printer" size={16} />
         Yazdır / PDF
       </button>
@@ -84,7 +77,7 @@ function ShareBar({ title, file, text, primary }: { title: string; file: string;
   );
 }
 
-const KIND_LABEL: Record<ViolationKind, string> = { co2: 'CO₂ aşımı', noise: 'Gürültü', other: 'Diğer ihlal' };
+const KIND_LABEL: Record<ViolationKind, string> = { co2: 'CO₂ aşımı', noise: 'Gürültü', other: 'Diğer aşım' };
 const KIND_COLOR: Record<ViolationKind, string> = { co2: 'var(--serious)', noise: 'var(--critical)', other: 'var(--warning)' };
 const violationKindOf = (metric: string): ViolationKind => (metric === 'co2' ? 'co2' : metric === 'noise' ? 'noise' : 'other');
 
@@ -467,7 +460,7 @@ export function ReportsView() {
             ) : null}
             {day?.violations?.length ? (
               <>
-                <SectionLabel title="Eşik ihlalleri" right="en az 2 dk süren aşımlar" />
+                <SectionLabel title="Sınır aşımları" right="en az 2 dk süren aşımlar" />
                 <section className="card" style={{ paddingTop: 10, paddingBottom: 10 }}>
                   {day.violations.map((v, i) => (
                     <ViolationRow key={i} v={v} />

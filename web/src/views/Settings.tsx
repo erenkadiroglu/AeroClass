@@ -104,7 +104,7 @@ export function Settings() {
       <header className="page-head">
         <div>
           <h1 className="t-title">Ayarlar</h1>
-          <div className="dim">Bağlantı, eşikler ve görünüm. Ayarlar bu tarayıcıda saklanır.</div>
+          <div className="dim">Bağlantı, sınırlar ve görünüm. Ayarlar bu tarayıcıda saklanır.</div>
         </div>
       </header>
 
@@ -259,7 +259,7 @@ export function Settings() {
           </Section>
 
           <Section
-            title="Eşikler"
+            title="Sınırlar"
             hint="Uyarı ve önerilerin hangi değerlerde verileceği"
             right={
               <button className="link-btn t-small" onClick={s.resetThresholds}>

@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import { SAMPLE_REPORTS } from '../services/simulation/sampleReports';
 import {
   dayReportText,
+  reportHtml,
   dayTimeline,
   heatStep,
   longDate,
@@ -78,11 +79,24 @@ describe('Kayıt servisi raporları', () => {
     assert.match(text, /Ortam notu: A/);
     assert.match(text, /CO₂: ort\. \d+/);
     assert.match(text, /Dersler:\n09:00–09:50/);
-    assert.match(text, /Eşik ihlalleri:/);
+    assert.match(text, /Sınır aşımları:/);
     const lesson = lessonReportText(r.lessons!.lessons[0]!, 'sinif-101', r.lessons!.date);
     assert.match(lesson, /AeroClass ders raporu/);
     assert.match(lesson, /09:00–09:50 \(50 dk\)/);
     assert.ok(!/\n\n\n/.test(lesson));
+  });
+
+  it('PDF sayfası: başlık, tablo, maddeler, bölümler ve kaçışlı metin', () => {
+    const r = shiftedReports(SAMPLE_REPORTS, NOW);
+    const html = reportHtml(dayReportText(r.day!, 'sinif-101'), new Date(2026, 11, 18, 14, 5));
+    assert.match(html, /<h1>AeroClass günlük karne · sinif-101<\/h1>/);
+    assert.match(html, /<p class="sub">18\.12\.2026/);
+    assert.match(html, /<tr><th>Ortam notu<\/th><td>A/);
+    assert.match(html, /<h2>Dersler<\/h2>/);
+    assert.match(html, /<h2>Sınır aşımları<\/h2>/);
+    assert.match(html, /<li>/);
+    assert.match(html, /Oluşturuldu: 18\.12\.2026 14:05/);
+    assert.match(reportHtml('Başlık <b>\nalt\nA & B: <x>', new Date()), /<th>A &amp; B<\/th><td>&lt;x&gt;<\/td>/);
   });
 
   it('ekran yardımcıları: uzun tarih, skor değişimi, ısı basamağı', () => {

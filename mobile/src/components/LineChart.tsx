@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
-import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import type { Severity } from '@/domain/types';
 import type { Point } from '@/store/live';
@@ -82,6 +82,7 @@ export function LineChart({
   windowMs,
   domain,
   guides = [],
+  band,
   unit,
   decimals = 0,
   height = 180,
@@ -93,6 +94,8 @@ export function LineChart({
   windowMs: number;
   domain: [number, number];
   guides?: Guide[];
+  /** Yeşil "iyi aralık" şeridi (alt–üst; tanımsız uç grafiğin kenarına uzanır) */
+  band?: { min?: number; max?: number };
   unit: string;
   decimals?: number;
   height?: number;
@@ -198,6 +201,13 @@ export function LineChart({
                 </SvgText>
               ))
             : null}
+          {band && !sec
+            ? (() => {
+                const top = y(Math.min(hi, band.max ?? hi));
+                const bottom = y(Math.max(lo, band.min ?? lo));
+                return bottom - top >= 2 ? <Rect x={PAD.left} width={innerW} y={top} height={bottom - top} fill={c.status.good} opacity={0.1} /> : null;
+              })()
+            : null}
           {shownGuides.map((g) => (
             <Line
               key={`l${g.label}`}
@@ -215,7 +225,7 @@ export function LineChart({
               {g.label}
             </SvgText>
           ))}
-          {area ? <Path d={area} fill={c.accent} opacity={0.08} /> : null}
+          {area && !band ? <Path d={area} fill={c.accent} opacity={0.08} /> : null}
           {sec && sec.points.length ? (
             <Path d={pathOf(sec.points, y2)} stroke={sec.color} strokeWidth={2} fill="none" strokeDasharray="6 3" strokeLinejoin="round" strokeLinecap="round" />
           ) : null}

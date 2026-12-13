@@ -1,4 +1,4 @@
-import { METRICS, metricSeverity, severityRank, worst } from './metrics';
+import { METRICS, metricSeverity, SEVERITY_LABEL, severityRank, worst } from './metrics';
 import { faultsText, nodeFaults } from './firmware';
 import { HVAC_TEXT, hvacMode, roomReference, type NodeSummary } from './nodes';
 import { occupancyView, type OccupancyView } from './occupancy';
@@ -85,7 +85,7 @@ export function scoreBreakdown(t: Telemetry, th: Thresholds, people?: number): S
   parts.push({ key: 'temp', label: 'Sıcaklık', weight: 0.2, sub: clamp(100 - tempOff * 15) });
   const humOff = t.hum > th.humMax ? t.hum - th.humMax : t.hum < th.humMin ? th.humMin - t.hum : 0;
   parts.push({ key: 'hum', label: 'Nem', weight: 0.1, sub: clamp(100 - humOff * 3) });
-  if (people !== 0) parts.push({ key: 'lux', label: 'Aydınlık', weight: 0.15, sub: clamp((t.lux / th.luxMin) * 100) });
+  if (people !== 0) parts.push({ key: 'lux', label: 'Işık', weight: 0.15, sub: clamp((t.lux / th.luxMin) * 100) });
   const valid = parts.filter((p) => Number.isFinite(p.sub));
   const wSum = valid.reduce((s, p) => s + p.weight, 0);
   return valid.map((p) => ({ ...p, weight: p.weight / wSum, loss: (p.weight * (100 - p.sub)) / wSum }));
@@ -98,13 +98,10 @@ export function comfortScore(t: Telemetry, th: Thresholds, people?: number): num
   return Math.round(100 - parts.reduce((s, p) => s + p.loss, 0));
 }
 
+/** Skorun durumu, ölçümlerle aynı dilde: İyi (70+) · Dikkat (50–69) · Kötü (30–49) · Kritik (30 altı). */
 export function scoreLabel(score: number | null): string {
   if (score === null) return 'Veri yok';
-  if (score >= 85) return 'Çok iyi';
-  if (score >= 70) return 'İyi';
-  if (score >= 50) return 'Orta';
-  if (score >= 30) return 'Kötü';
-  return 'Çok kötü';
+  return SEVERITY_LABEL[scoreSeverity(score)];
 }
 
 export function scoreSeverity(score: number): Severity {
@@ -305,7 +302,7 @@ export function evaluate({
       severity: 'warning',
       icon: 'weather-windy',
       title: 'Havalandırma yakında gerekecek',
-      detail: `CO₂ ${fmt(t.co2)} ppm ve yükseliyor. Uyarı eşiği ${fmt(th.co2Warn)} ppm.${eta}`,
+      detail: `CO₂ ${fmt(t.co2)} ppm ve yükseliyor. Sınır ${fmt(th.co2Warn)} ppm.${eta}`,
     });
   } else if (co2MinutesToWarn !== undefined && co2MinutesToWarn <= 20 && occupied && !t.window) {
     // Henüz eşiğe uzak ama hızla yükseliyor: sorun çıkmadan önce haber ver.
@@ -314,7 +311,7 @@ export function evaluate({
       severity: 'warning',
       icon: 'chart-timeline-variant',
       title: `Hava ${fmt(Math.max(1, co2MinutesToWarn))} dk içinde ağırlaşacak`,
-      detail: `CO₂ ${fmt(t.co2)} ppm ve hızla yükseliyor; bu hızla ${fmt(th.co2Warn)} ppm uyarı eşiği yaklaşık ${fmt(Math.max(1, co2MinutesToWarn))} dk sonra aşılır. Teneffüste ya da şimdi kısa bir havalandırma önerilir.`,
+      detail: `CO₂ ${fmt(t.co2)} ppm ve hızla yükseliyor; bu hızla ${fmt(th.co2Warn)} ppm sınırı yaklaşık ${fmt(Math.max(1, co2MinutesToWarn))} dk sonra aşılır. Teneffüste ya da şimdi kısa bir havalandırma önerilir.`,
     });
   }
 

@@ -72,7 +72,7 @@ export const dark: Palette = {
   night: '#101A17',
   nightRaised: '#1A2823',
   nightText: '#F2F5F1',
-  nightDim: '#93A69C',
+  nightDim: '#A9BAB1',
   heat: ['#273831', '#2A4552', '#35607A', '#4A7FA3', '#6AA3CC', '#8EC5E8'],
 };
 
@@ -101,7 +101,7 @@ export const light: Palette = {
   night: '#12241F',
   nightRaised: '#1C302A',
   nightText: '#F2F5F1',
-  nightDim: '#93A69C',
+  nightDim: '#A9BAB1',
   heat: ['#EEF1EC', '#D6E3EC', '#A9C6DB', '#6F9DC0', '#3D78A6', '#1D5A86'],
 };
 
@@ -127,7 +127,7 @@ export const type = {
   smallStrong: { fontFamily: font.medium, fontSize: 13, lineHeight: 18 },
   micro: { fontFamily: font.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0.2 },
   /** Bölüm etiketi: küçük, aralıklı büyük harf (metni büyük harfle yazın) */
-  eyebrow: { fontFamily: font.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 1 },
+  eyebrow: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 1 },
   value: { fontFamily: font.display, fontSize: 30, lineHeight: 32, letterSpacing: 0 },
   /** Kart değerleri ve istatistikler */
   numeral: { fontFamily: font.display, fontSize: 36, lineHeight: 38, letterSpacing: 0 },
@@ -136,12 +136,7 @@ export const type = {
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 6, md: 10, lg: 16, xl: 20, pill: 999 } as const;
 
-export const SEVERITY_LABEL: Record<Severity, string> = {
-  good: 'İyi',
-  warning: 'Dikkat',
-  serious: 'Uyarı',
-  critical: 'Kritik',
-};
+export { SEVERITY_LABEL } from '@/domain/metrics';
 
 export const SEVERITY_ICON: Record<Severity, string> = {
   good: 'check-circle',

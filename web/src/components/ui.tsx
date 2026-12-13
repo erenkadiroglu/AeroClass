@@ -1,13 +1,17 @@
 import type { ReactNode } from 'react';
 
 import type { ConnectionState, Severity, SourceMode } from '@/domain/types';
+import { freshness, type FreshTone } from '@/domain/freshness';
+import { useNow } from '@/hooks/useNow';
 import { useLive } from '@/store/live';
 
 import { useSettings } from '~/store/settings';
 
 import { Icon } from './Icon';
 
-export const SEVERITY_LABEL: Record<Severity, string> = { good: 'İyi', warning: 'Dikkat', serious: 'Uyarı', critical: 'Kritik' };
+import { SEVERITY_LABEL } from '@/domain/metrics';
+
+export { SEVERITY_LABEL };
 export const SEVERITY_ICON: Record<Severity, string> = {
   good: 'check-circle',
   warning: 'alert-circle-outline',
@@ -85,20 +89,37 @@ export function connectionColor(state: ConnectionState, source: SourceMode) {
   return state === 'error' || state === 'offline' ? 'var(--critical)' : 'var(--warning)';
 }
 
-/** Bağlantı durumu; tıklanınca Ayarlar açılır. Bağlıyken nokta nabız gibi atar. */
+const FRESH_COLOR: Record<FreshTone, string> = {
+  live: 'var(--good)',
+  sim: 'var(--accent)',
+  stale: 'var(--warning)',
+  wait: 'var(--warning)',
+  down: 'var(--critical)',
+};
+
+/** Bağlantı ve veri tazeliği; tıklanınca Ayarlar açılır. Canlıyken nokta nabız gibi atar. */
 export function ConnectionBadge() {
   const state = useLive((s) => s.connection);
+  const lastTs = useLive((s) => Math.max(s.stats.telemetry.lastTs, s.stats.occupancy.lastTs, s.stats.status.lastTs));
   const source = useSettings((s) => s.source);
-  const color = connectionColor(state, source);
+  const now = useNow(1000);
+  const f = freshness(state, source, lastTs, now);
+  const color = FRESH_COLOR[f.tone];
+  const title = `${f.label}${f.detail ? ` · ${f.detail}` : ''} — bağlantı ayarları`;
   return (
-    <a href="#/ayarlar" title="Bağlantı ayarları" className="conn-badge">
-      <span style={{ position: 'relative', width: 8, height: 8 }}>
-        {state === 'online' ? (
-          <span style={{ position: 'absolute', inset: 0, borderRadius: 4, background: color, animation: 'ping 1.6s ease-out infinite' }} />
-        ) : null}
-        <span style={{ position: 'absolute', inset: 0, borderRadius: 4, background: color }} />
-      </span>
-      {connectionLabel(state, source)}
+    <a href="#/ayarlar" title={title} className={`conn-badge tone-${f.tone}`}>
+      {f.tone === 'sim' ? (
+        <Icon name="flask-outline" size={15} />
+      ) : (
+        <span style={{ position: 'relative', width: 8, height: 8, flex: 'none' }}>
+          {f.tone === 'live' ? (
+            <span style={{ position: 'absolute', inset: 0, borderRadius: 4, background: color, animation: 'ping 1.6s ease-out infinite' }} />
+          ) : null}
+          <span style={{ position: 'absolute', inset: 0, borderRadius: 4, background: color }} />
+        </span>
+      )}
+      <span className="conn-label">{f.label}</span>
+      {f.detail ? <span className="conn-detail tabular">{f.detail}</span> : null}
     </a>
   );
 }

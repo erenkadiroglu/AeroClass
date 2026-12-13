@@ -3,7 +3,7 @@ import { nodeDef, nodeLabel } from './nodes';
 
 /**
  * Veri akışı günlüğünde her mesajın başlığı: genel "Sensör" yerine hangi düğümden ve hangi sensörlerden
- * geldiği yazılır (ör. "Sol düğüm · ölçüm" / "BH1750 ışık · DS18B20 ısı · MC-38 pencere · INMP441 ses · MQ-135 hava").
+ * geldiği yazılır (ör. "Sol düğüm · ölçüm" / "BH1750 ışık · DS18B20 termometre · MC-38 pencere · INMP441 ses · MQ-135 hava").
  */
 export interface FlowLabel {
   title: string;
@@ -13,7 +13,7 @@ export interface FlowLabel {
 /** Yazılımın telemetri alanı → o alanı ölçen sensör (gönderilen sırayla değil, bu sırayla yazılır). */
 const TELEMETRY_SENSORS: [field: string, label: string][] = [
   ['ic', 'DHT11 sıcaklık/nem'],
-  ['dis_sicaklik_c', 'DS18B20 ısı'],
+  ['dis_sicaklik_c', 'DS18B20 termometre'],
   ['menfez_sicaklik_c', 'DS18B20 menfez'],
   ['isik_lux', 'BH1750 ışık'],
   ['pencere_1_acik', 'MC-38 pencere'],

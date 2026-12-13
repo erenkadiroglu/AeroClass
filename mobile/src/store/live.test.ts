@@ -20,4 +20,16 @@ describe('geçmiş noktaları', () => {
       [1_000, 6_000],
     );
   });
+
+  it('geç gelen nokta zaman sırasına yerleşir', () => {
+    let a = pushPoint([], { t: 10_000, v: 1 }, 60_000);
+    a = pushPoint(a, { t: 14_000, v: 2 }, 60_000);
+    a = pushPoint(a, { t: 12_000, v: 3 }, 60_000);
+    a = pushPoint(a, { t: 12_300, v: 4 }, 60_000);
+    assert.deepEqual(a, [
+      { t: 10_000, v: 1 },
+      { t: 12_300, v: 4 },
+      { t: 14_000, v: 2 },
+    ]);
+  });
 });

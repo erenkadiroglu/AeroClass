@@ -152,7 +152,7 @@ export default function Settings() {
   const statusColor = connection === 'online' ? c.status.good : connection === 'error' || connection === 'offline' ? c.status.critical : c.status.warning;
 
   return (
-    <Screen title="Ayarlar" subtitle="Bağlantı, eşikler ve görünüm">
+    <Screen title="Ayarlar" subtitle="Bağlantı, sınırlar ve görünüm">
       {imported && dirty ? (
         <View style={[styles.warn, { backgroundColor: c.raised, marginBottom: space.lg }]} accessibilityRole="alert">
           <View style={styles.warnRow}>
@@ -326,7 +326,7 @@ export default function Settings() {
       </Section>
 
       <Section
-        title="Eşikler"
+        title="Sınırlar"
         hint="Uyarı ve önerilerin hangi değerlerde verileceği"
         right={
           <Pressable onPress={s.resetThresholds} hitSlop={8} accessibilityRole="button">

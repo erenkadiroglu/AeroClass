@@ -2,11 +2,14 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
+import { freshness, type FreshTone } from '@/domain/freshness';
 import type { ConnectionState, SourceMode } from '@/domain/types';
+import { useNow } from '@/hooks/useNow';
 import { useLive } from '@/store/live';
 import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 
+import { Icon } from './Icon';
 import { Txt } from './Txt';
 
 const LABEL: Record<ConnectionState, string> = {
@@ -23,19 +26,30 @@ export function connectionLabel(state: ConnectionState, source: SourceMode) {
   return LABEL[state];
 }
 
-/** Bağlantı durumu; dokununca Ayarlar'a gider. Canlıyken nokta nabız gibi atar. */
+/** Bağlantı ve veri tazeliği; dokununca Ayarlar'a gider. Canlıyken nokta nabız gibi atar. */
 export function ConnectionBadge() {
   const c = useTheme();
   const router = useRouter();
   const state = useLive((s) => s.connection);
+  const lastTs = useLive((s) => Math.max(s.stats.telemetry.lastTs, s.stats.occupancy.lastTs, s.stats.status.lastTs));
   const source = useSettings((s) => s.source);
+  const now = useNow(1000);
   const pulse = useRef(new Animated.Value(0)).current;
+  const f = freshness(state, source, lastTs, now);
 
-  const color =
-    state === 'online' ? (source === 'simulation' ? c.accent : c.status.good) : state === 'error' || state === 'offline' ? c.status.critical : c.status.warning;
+  const TONE: Record<FreshTone, string> = {
+    live: c.status.good,
+    sim: c.accent,
+    stale: c.status.warning,
+    wait: c.status.warning,
+    down: c.status.critical,
+  };
+  const color = TONE[f.tone];
+  const sim = f.tone === 'sim';
+  const animate = f.tone === 'live';
 
   useEffect(() => {
-    if (state !== 'online') return;
+    if (!animate) return;
     const loop = Animated.loop(
       Animated.timing(pulse, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
     );
@@ -44,30 +58,47 @@ export function ConnectionBadge() {
       loop.stop();
       pulse.setValue(0);
     };
-  }, [state, pulse]);
+  }, [animate, pulse]);
+
+  // Canlıda yalnız saniye sayacı gösterilir ("3 sn"); bayatlayınca tam metin ("son veri 2 dk önce") öne çıkar.
+  const detail = f.tone === 'live' ? f.detail?.replace('son veri ', '').replace(' önce', '') : f.tone === 'stale' ? f.detail : undefined;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Bağlantı: ${connectionLabel(state, source)}. Ayarları aç`}
+      accessibilityLabel={`Bağlantı: ${f.label}${f.detail ? `, ${f.detail}` : ''}. Ayarları aç`}
       onPress={() => router.navigate('/settings')}
       hitSlop={8}
-      style={[styles.badge, { borderColor: c.line, backgroundColor: c.surface }]}
+      style={[
+        styles.badge,
+        sim ? { borderColor: c.accent, backgroundColor: c.surface } : { borderColor: c.line, backgroundColor: c.surface },
+      ]}
     >
-      <View style={styles.dotWrap}>
-        <Animated.View
-          style={[
-            styles.ring,
-            {
-              backgroundColor: color,
-              opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
-              transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }],
-            },
-          ]}
-        />
-        <View style={[styles.dot, { backgroundColor: color }]} />
-      </View>
-      <Txt variant="smallStrong">{connectionLabel(state, source)}</Txt>
+      {sim ? (
+        <Icon name="flask-outline" size={15} color={c.accent} />
+      ) : (
+        <View style={styles.dotWrap}>
+          <Animated.View
+            style={[
+              styles.ring,
+              {
+                backgroundColor: color,
+                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
+                transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }],
+              },
+            ]}
+          />
+          <View style={[styles.dot, { backgroundColor: color }]} />
+        </View>
+      )}
+      <Txt variant="smallStrong" tone={sim ? 'accent' : 'text'}>
+        {f.label}
+      </Txt>
+      {detail ? (
+        <Txt variant="small" tone="dim" tabular>
+          {detail}
+        </Txt>
+      ) : null}
     </Pressable>
   );
 }
@@ -76,7 +107,7 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,

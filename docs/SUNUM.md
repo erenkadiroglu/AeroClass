@@ -49,12 +49,15 @@ Vurgulanacaklar:
 
 ### 5. Grafikler ve uyarılar (1 dk)
 
-- 5 dk / 30 dk / 24 sa görünümleri, eşik çizgileri; grafiğe dokunup kaydırarak değer okuma.
+- 5 dk / 30 dk / 24 sa görünümleri; yeşil bant **iyi aralığı**, kesikli çizgiler Kötü / Kritik sınırlarını gösterir;
+  grafiğe dokunup kaydırarak değer okuma. Altında "İyi aralık dışında" geçen sürenin oranı.
+- Analiz kartlarında **"Nasıl hesaplandı?"** açılarak yöntem gösterilebilir (formül, eşik, veri kaynağı).
+- Raporlar: günlük karne ve ders raporu **PDF** olarak paylaşılır (mobil) / yazdırılır (web).
 - Uyarılar sekmesinde geçmiş: aynı uyarı 10 dakikada bir tekrarlanır, anlık sıçramalar uyarı üretmez.
 
 ### 6. Kapanış (45 sn)
 
-- Ayarlar: eşikler kurum ihtiyacına göre değiştirilebilir; birden fazla sınıf için sınıf kimliği.
+- Ayarlar: sınırlar kurum ihtiyacına göre değiştirilebilir; birden fazla sınıf için sınıf kimliği.
 - Geliştirme olanakları: NDIR CO₂ sensörü, birden çok sınıfın tek ekranda izlenmesi, ders programıyla
   ilişkilendirme, havalandırma sistemine röle ile bağlanma.
 

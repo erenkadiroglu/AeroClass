@@ -371,7 +371,7 @@ describe('skor paneli', () => {
   it('üst sınır uygulandıysa kalan pay ayrıca gösterilir', () => {
     const h = scoreHero({ ...ev, score: 45, cap: 45 }, [], T0)!;
     assert.equal(h.losses.reduce((a, l) => a + l.loss, 0) + 45, 100);
-    assert.equal(h.losses.at(-1)!.label, 'Ciddi sorun sınırı');
+    assert.equal(h.losses.at(-1)!.label, 'Skor tavanı');
   });
   it('geçmiş yoksa gidişat belirsiz, veri yoksa panel yok', () => {
     assert.equal(scoreHero(ev, [], T0)!.trend, undefined);

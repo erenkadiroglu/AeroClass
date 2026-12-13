@@ -38,7 +38,7 @@ export default function Alerts() {
 
       <Section
         title="Geçmiş"
-        hint="Ciddi durumlar birkaç saniye sürerse kaydedilir; aynı uyarı 10 dakikada bir tekrarlanır"
+        hint="Kötü ve kritik durumlar birkaç saniye sürerse kaydedilir; aynı uyarı 10 dakikada bir tekrarlanır"
         right={
           alerts.length ? (
             <Pressable onPress={clear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Uyarı geçmişini temizle">

@@ -36,6 +36,8 @@ export interface LineChartProps {
   ms: number;
   domain: [number, number];
   guides?: Guide[];
+  /** Yeşil "iyi aralık" şeridi (alt–üst; tanımsız uç grafiğin kenarına uzanır) */
+  band?: { min?: number; max?: number };
   color?: string;
   height?: number;
   format: (v: number) => string;
@@ -81,6 +83,7 @@ export function LineChart({
   ms,
   domain,
   guides = [],
+  band,
   color = 'var(--chalk)',
   height = 180,
   format,
@@ -160,15 +163,36 @@ export function LineChart({
                 </text>
               ))
             : null}
+          {band && !secondary
+            ? (() => {
+                const top = geo.y(Math.min(geo.hi, band.max ?? geo.hi));
+                const bottom = geo.y(Math.max(geo.lo, band.min ?? geo.lo));
+                if (bottom - top < 2) return null;
+                return (
+                  <rect x={PAD.l} width={geo.w} y={top} height={bottom - top} fill="var(--good)" opacity={0.09} />
+                );
+              })()
+            : null}
           {shownGuides.map((g) => (
             <g key={g.label}>
               <line x1={PAD.l} x2={PAD.l + geo.w} y1={geo.y(g.value)} y2={geo.y(g.value)} stroke={`var(--${g.severity})`} strokeDasharray="5 4" strokeWidth={1.2} />
-              <text x={PAD.l + geo.w - 2} y={geo.y(g.value) - 4} fontSize={10} fill={`var(--${g.severity})`} textAnchor="end" fontWeight={500}>
+              <text
+                x={PAD.l + geo.w - 2}
+                y={geo.y(g.value) - 4}
+                fontSize={10}
+                fill={`var(--${g.severity})`}
+                textAnchor="end"
+                fontWeight={600}
+                stroke="var(--surface)"
+                strokeWidth={3}
+                paintOrder="stroke"
+              >
                 {g.label} {format(g.value)}
               </text>
             </g>
           ))}
-          {area ? <path d={area} fill={lines[0]!.color} opacity={0.08} /> : null}
+          {/* Yeşil şerit varken çizginin altı boyanmaz (iki dolgu üst üste binip gri görünmesin) */}
+          {area && !band ? <path d={area} fill={lines[0]!.color} opacity={0.08} /> : null}
           {secondary && secondary.points.length ? (
             <path d={pathOf(secondary.points, geo.y2)} fill="none" stroke={secondary.color} strokeWidth={2} strokeDasharray="6 3" strokeLinejoin="round" strokeLinecap="round" />
           ) : null}
