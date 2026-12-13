@@ -4,6 +4,10 @@ import { describe, it } from 'node:test';
 import { SAMPLE_REPORTS } from '../services/simulation/sampleReports';
 import {
   dayReportText,
+  dayTimeline,
+  heatStep,
+  longDate,
+  scoreChange,
   lessonReportText,
   parseRecorderStatus,
   parseReport,
@@ -79,5 +83,34 @@ describe('Kayıt servisi raporları', () => {
     assert.match(lesson, /AeroClass ders raporu/);
     assert.match(lesson, /09:00–09:50 \(50 dk\)/);
     assert.ok(!/\n\n\n/.test(lesson));
+  });
+
+  it('ekran yardımcıları: uzun tarih, skor değişimi, ısı basamağı', () => {
+    assert.equal(longDate('2026-12-11'), 'Cuma, 11 Aralık 2026');
+    assert.equal(longDate('2026-01-05'), 'Pazartesi, 5 Ocak 2026');
+    const week = parseReport('week', JSON.stringify(SAMPLE_REPORTS.week))!;
+    const prev = week.days.filter((d) => d.date < '2026-12-11' && d.minutes > 0).at(-1)!;
+    assert.equal(scoreChange(week, '2026-12-11', 90), Math.round(90 - prev.score!));
+    assert.equal(scoreChange(week, '2026-12-11', undefined), undefined);
+    assert.equal(heatStep(null, 30), undefined);
+    assert.equal(heatStep(0, 30), 0);
+    assert.equal(heatStep(1, 30), 1);
+    assert.equal(heatStep(30, 30), 5);
+  });
+
+  it('günün akışı: dersler ve ihlaller saat ekseninde', () => {
+    const day = parseReport('day', JSON.stringify(SAMPLE_REPORTS.day))!;
+    const lessons = parseReport('lessons', JSON.stringify(SAMPLE_REPORTS.lessons))!;
+    const tl = dayTimeline(day, lessons)!;
+    assert.ok(tl.startHour <= 8 && tl.endHour >= 17);
+    assert.equal(tl.hours.length, tl.endHour - tl.startHour + 1);
+    assert.equal(tl.lessons.length, lessons.lessons.length);
+    assert.ok(tl.marks.some((m) => m.kind === 'co2'));
+    for (const x of [...tl.lessons, ...tl.marks]) {
+      assert.ok(x.left >= 0 && x.left <= 100 && x.width > 0 && x.left + x.width <= 100.0001);
+    }
+    // Dersler sıralı ve birbirine binmiyor
+    for (let i = 1; i < tl.lessons.length; i++) assert.ok(tl.lessons[i]!.left >= tl.lessons[i - 1]!.left + tl.lessons[i - 1]!.width - 0.001);
+    assert.equal(dayTimeline(undefined, lessons), undefined);
   });
 });

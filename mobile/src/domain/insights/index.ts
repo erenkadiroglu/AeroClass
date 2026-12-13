@@ -85,6 +85,70 @@ export interface Insight {
   bars?: InsightBar[];
   /** Küçük grafik */
   spark?: Point[];
+  /** Eksenli grafik: geçmiş ölçümler, kesikli tahmin çizgisi ve eşik (CO₂ tahmini) */
+  chart?: InsightChart;
+  /** Önce/sonra karşılaştırması (havalandırma: pencere açılınca ve sonra CO₂) */
+  compare?: InsightCompare[];
+}
+
+export interface InsightChart {
+  points: Point[];
+  /** Bugünkü hızla devam ederse (iki nokta: şimdi → ileri) */
+  projection?: Point[];
+  threshold?: number;
+  thresholdLabel?: string;
+  unit: string;
+  /** Dikey eksenin en küçük aralığı (küçük oynamalar büyük dalga gibi görünmesin) */
+  minSpan?: number;
+}
+
+export interface InsightCompare {
+  label: string;
+  value: number;
+  display: string;
+}
+
+export type ScoreTrend = 'rising' | 'falling' | 'steady';
+
+export interface ScoreHero {
+  score: number;
+  label: string;
+  severity: Severity;
+  headline: string;
+  /** Son 10 dakikadaki değişim (puan); geçmiş yoksa tanımsız */
+  delta?: number;
+  trend?: ScoreTrend;
+  /** Skordan düşen puanlar (en büyük ikisi ayrı, kalanı "Diğer") */
+  losses: { label: string; loss: number; severity: Severity }[];
+  /** En önemli öneri (iyi durumda tanımsız) */
+  advice?: { title: string; detail: string; icon: string; severity: Severity };
+}
+
+/** Analiz ekranının üst paneli: skor, gidişatı, puan kayıpları ve en önemli öneri. */
+export function scoreHero(ev: Evaluation | undefined, scores: Point[], now: number): ScoreHero | undefined {
+  if (!ev || ev.score === null) return undefined;
+  const sorted = [...ev.parts].filter((p) => p.loss >= 0.5).sort((a, b) => b.loss - a.loss);
+  const losses = sorted.slice(0, 2).map((p) => ({ label: p.label, loss: Math.round(p.loss), severity: SUB_SEVERITY(p.sub) }));
+  const rest = sorted.slice(2).reduce((a, p) => a + p.loss, 0);
+  if (rest >= 0.5) losses.push({ label: 'Diğer', loss: Math.round(rest), severity: 'warning' });
+  // Ciddi bir sorun skoru üst sınırla kestiyse, ölçüm kayıplarının ötesindeki pay ayrı gösterilir (çubuk 100'e tamamlanır)
+  const capLoss = 100 - ev.score - losses.reduce((a, l) => a + l.loss, 0);
+  if (ev.cap !== undefined && capLoss >= 1) losses.push({ label: 'Ciddi sorun sınırı', loss: Math.round(capLoss), severity: 'critical' });
+  const recent = scores.filter((p) => p.t >= now - 12 * MIN && p.t <= now);
+  const past = recent.find((p) => p.t >= now - 10 * MIN);
+  const delta = past && recent.length >= 2 && now - past.t >= 3 * MIN ? ev.score - past.v : undefined;
+  const trend: ScoreTrend | undefined = delta === undefined ? undefined : delta >= 3 ? 'rising' : delta <= -3 ? 'falling' : 'steady';
+  const top = ev.advice.find((a) => a.severity !== 'good');
+  return {
+    score: ev.score,
+    label: ev.scoreLabel,
+    severity: ev.severity,
+    headline: ev.headline,
+    delta: delta === undefined ? undefined : Math.round(delta),
+    trend,
+    losses,
+    advice: top ? { title: top.title, detail: top.detail, icon: top.icon, severity: top.severity } : undefined,
+  };
 }
 
 const SUB_SEVERITY = (v: number): Severity => (v >= 80 ? 'good' : v >= 60 ? 'warning' : v >= 40 ? 'serious' : 'critical');
@@ -92,8 +156,8 @@ const SUB_SEVERITY = (v: number): Severity => (v >= 80 ? 'good' : v >= 60 ? 'war
 const minutesText = (m: number) => (m < 1 ? '1 dk içinde' : `~${fmt(m)} dk`);
 
 /** Sık çizilen ekranlar için ağır serileri seyreltir (15 sn'lik ortalamalar) */
-function thin(points: Point[], bucketMs = 15_000): Point[] {
-  if (points.length < 200) return points;
+function thin(points: Point[], bucketMs = 15_000, minCount = 200): Point[] {
+  if (points.length < minCount) return points;
   return [...bucketize(points, bucketMs).entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => ({ t: k * bucketMs + bucketMs / 2, v }));
 }
 
@@ -167,7 +231,27 @@ function forecastCards(i: InsightInput, th: Thresholds): Insight[] {
       value = f.trend === 'rising' ? 'Yavaş artış' : f.trend === 'falling' ? 'Düşüyor' : 'Sabit';
       detail = `CO₂ ${fmt(f.current)} ppm (${rate}). Önümüzdeki 2 saatte eşik aşımı beklenmiyor.`;
     }
-    out.push({ id: 'co2-forecast', group: 'forecast', icon: 'molecule-co2', title: 'CO₂ tahmini', value, detail, severity });
+    // Grafik için 2 dakikalık ortalamalar (MQ-135'in kısa oynamaları çizgiyi bozmasın)
+    const pts = thin(i.history.co2.filter((p) => p.t >= i.now - 30 * MIN), 2 * MIN, 0);
+    const last = pts.at(-1);
+    let projection: Point[] | undefined;
+    if (last && f.ratePerMin > 0 && f.current < th.co2Critical) {
+      const ahead = f.minutesToWarn !== undefined ? Math.min(60, Math.max(5, f.minutesToWarn * 1.15)) : 15;
+      projection = [
+        { t: last.t, v: f.current },
+        { t: last.t + ahead * MIN, v: f.current + f.ratePerMin * ahead },
+      ];
+    }
+    out.push({
+      id: 'co2-forecast',
+      group: 'forecast',
+      icon: 'molecule-co2',
+      title: 'CO₂ tahmini',
+      value,
+      detail,
+      severity,
+      chart: pts.length >= 2 ? { points: pts, projection, threshold: th.co2Warn, thresholdLabel: `Uyarı ${fmt(th.co2Warn)}`, unit: 'ppm', minSpan: 500 } : undefined,
+    });
   }
 
   const roomPts = i.history.roomTemp.length >= 4 ? i.history.roomTemp : i.history.temp;
@@ -249,6 +333,10 @@ function ventilationCards(i: InsightInput, co2All: Point[], windowsAll: Point[])
       value: last.dropPct >= 0 ? `%${fmt(last.dropPct)} düşüş` : 'Düşmedi',
       detail: `Pencere açıldı (${clockText(last.start)})${last.end ? ` ve ${durationText(last.end - last.start)} açık kaldı` : ' ve hâlâ açık'}. ${dur} içinde CO₂ ${fmt(last.startCo2)} → ${fmt(last.endCo2)} ppm (${fmt(Math.max(0, last.ratePerMin), 0)} ppm/dk).`,
       severity: sev,
+      compare: [
+        { label: 'Açılınca', value: last.startCo2, display: `${fmt(last.startCo2)} ppm` },
+        { label: `${dur} sonra`, value: last.endCo2, display: `${fmt(last.endCo2)} ppm` },
+      ],
       lines:
         events.length > 1
           ? events.slice(1, 4).map((e) => ({

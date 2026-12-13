@@ -22,7 +22,7 @@ export function Segmented<T extends string>({
     <View
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.wrap, { backgroundColor: c.raised, borderColor: c.line }]}
+      style={[styles.wrap, { backgroundColor: c.muted }]}
     >
       {options.map((o) => {
         const active = o.value === value;
@@ -35,9 +35,9 @@ export function Segmented<T extends string>({
               if (Platform.OS !== 'web') void Haptics.selectionAsync();
               onChange(o.value);
             }}
-            style={[styles.item, active && { backgroundColor: c.accent }]}
+            style={[styles.item, active && [styles.active, { backgroundColor: c.elevated }]]}
           >
-            <Txt variant="smallStrong" color={active ? c.onAccent : c.textDim}>
+            <Txt variant="smallStrong" color={active ? c.text : c.textDim}>
               {o.label}
             </Txt>
           </Pressable>
@@ -48,6 +48,13 @@ export function Segmented<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: 3 },
-  item: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.sm, minHeight: 36, justifyContent: 'center' },
+  wrap: { flexDirection: 'row', borderRadius: radius.pill, padding: 4 },
+  item: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill, minHeight: 36, justifyContent: 'center' },
+  active: {
+    shadowColor: '#13201B',
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
 });

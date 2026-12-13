@@ -2,83 +2,97 @@ import { StyleSheet, View } from 'react-native';
 
 import type { Insight } from '@/domain/insights';
 import { useTheme } from '@/theme/ThemeProvider';
-import { radius, space } from '@/theme/tokens';
+import { radius, SEVERITY_LABEL, space } from '@/theme/tokens';
 
 import { Icon } from './Icon';
+import { CompareBars, ForecastChart } from './InsightVisuals';
+import { Badge, Card } from './kit';
 import { Sparkline } from './Sparkline';
 import { Txt } from './Txt';
 
-/** Analiz ekranındaki tek bir sonuç: büyük değer, açıklama ve varsa satırlar / çubuklar / küçük grafik. */
+/**
+ * Analiz ekranındaki tek bir sonuç. Başlık ve durum rozeti, büyük değer, kısa açıklama ve varsa veriyi gösteren
+ * görsel (tahmin grafiği, önce/sonra, skor kırılımı, küçük grafik) ile satırlar. Değer mürekkep rengindedir;
+ * renk yalnızca rozette ve çubuklarda anlam taşır.
+ */
 export function InsightCard({ item }: { item: Insight }) {
   const c = useTheme();
-  const tone = item.severity ? c.status[item.severity] : c.accent;
-  const soft = item.severity ? c.statusSoft[item.severity] : c.raised;
   return (
-    <View
-      style={[styles.card, { backgroundColor: c.surface, borderColor: c.line, opacity: item.pending ? 0.75 : 1 }]}
-      accessible
-      accessibilityLabel={`${item.title}: ${item.value}. ${item.detail}`}
-    >
-      {item.severity ? <View style={[styles.bar, { backgroundColor: tone }]} /> : null}
-      <View style={styles.head}>
-        <View style={[styles.icon, { backgroundColor: soft }]}>
-          <Icon name={item.icon} size={20} color={item.pending ? c.textFaint : tone} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Txt variant="smallStrong" tone="dim">
+    <Card gap={space.sm + 2}>
+      <View accessible accessibilityLabel={`${item.title}: ${item.value}. ${item.detail}`} style={{ gap: space.sm + 2 }}>
+        <View style={styles.head}>
+          <Icon name={item.icon} size={17} color={c.textFaint} />
+          <Txt variant="smallStrong" tone="dim" style={{ flex: 1 }} numberOfLines={1}>
             {item.title}
           </Txt>
-          <Txt variant="heading" color={item.pending ? c.textFaint : c.text} tabular>
-            {item.value}
-          </Txt>
+          {item.pending ? <Badge label="Veri bekleniyor" /> : item.severity ? <Badge label={SEVERITY_LABEL[item.severity]} severity={item.severity} /> : null}
         </View>
+        <Txt variant="numeral" color={item.pending ? c.textFaint : c.text} tabular>
+          {item.value}
+        </Txt>
+        <Txt variant="small" tone="dim">
+          {item.detail}
+        </Txt>
       </View>
-      <Txt variant="small" tone="dim">
-        {item.detail}
-      </Txt>
+
+      {item.chart ? (
+        <View style={styles.visual}>
+          <ForecastChart chart={item.chart} />
+        </View>
+      ) : null}
+
+      {item.compare?.length ? (
+        <View style={styles.visual}>
+          <CompareBars items={item.compare} />
+        </View>
+      ) : null}
+
       {item.bars?.length ? (
-        <View style={{ gap: 6 }}>
+        <View style={[styles.visual, { gap: space.sm }]}>
           {item.bars.map((b) => (
             <View key={b.label} style={styles.barRow}>
-              <Txt variant="small" style={{ width: 92 }}>
+              <Txt variant="small" style={{ width: 84 }} numberOfLines={1}>
                 {b.label}
               </Txt>
-              <View style={[styles.track, { backgroundColor: c.raised }]}>
-                <View style={{ width: `${Math.max(3, Math.min(100, b.value))}%`, height: '100%', borderRadius: 4, backgroundColor: c.status[b.severity] }} />
+              <View style={[styles.track, { backgroundColor: c.muted }]}>
+                <View style={{ width: `${Math.max(3, Math.min(100, b.value))}%`, height: '100%', borderRadius: radius.pill, backgroundColor: b.note === 'tam' ? c.barMuted : c.status[b.severity] }} />
               </View>
-              <Txt variant="smallStrong" tabular style={{ width: 36, textAlign: 'right' }} color={b.note === 'tam' ? c.textFaint : c.status[b.severity]}>
+              <Txt variant="smallStrong" tabular style={{ width: 40, textAlign: 'right' }} color={b.note === 'tam' ? c.textFaint : c.statusInk[b.severity]}>
                 {b.note}
               </Txt>
             </View>
           ))}
         </View>
       ) : null}
+
       {item.spark && item.spark.length > 1 ? (
-        <Sparkline points={item.spark} color={tone} height={36} windowMs={item.spark.at(-1)!.t - item.spark[0]!.t} minSpan={10} />
+        <View style={styles.visual}>
+          <Sparkline points={item.spark} color={c.accent} height={44} windowMs={item.spark.at(-1)!.t - item.spark[0]!.t} minSpan={10} />
+        </View>
       ) : null}
+
       {item.lines?.length ? (
-        <View style={{ gap: 4 }}>
+        <View style={[styles.lines, { backgroundColor: c.raised }]}>
           {item.lines.map((l, i) => (
             <View key={i} style={styles.line}>
               <View style={[styles.dot, { backgroundColor: l.severity ? c.status[l.severity] : c.textFaint }]} />
-              <Txt variant="small" style={{ flex: 1 }}>
+              <Txt variant="small" style={{ flex: 1 }} tabular>
                 {l.text}
               </Txt>
             </View>
           ))}
         </View>
       ) : null}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, paddingLeft: space.lg + 2, gap: space.sm, overflow: 'hidden' },
-  bar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  icon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  visual: { marginTop: space.xs },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  track: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+  track: { flex: 1, height: 8, borderRadius: radius.pill, overflow: 'hidden' },
+  lines: { borderRadius: radius.md + 2, padding: space.md, gap: space.sm, marginTop: space.xs },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
-  dot: { width: 6, height: 6, borderRadius: 3, marginTop: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, marginTop: 6 },
 });

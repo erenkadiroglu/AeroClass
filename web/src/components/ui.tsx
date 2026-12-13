@@ -91,24 +91,7 @@ export function ConnectionBadge() {
   const source = useSettings((s) => s.source);
   const color = connectionColor(state, source);
   return (
-    <a
-      href="#/ayarlar"
-      title="Bağlantı ayarları"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '7px 14px',
-        borderRadius: 999,
-        border: '1px solid var(--line)',
-        background: 'var(--surface)',
-        color: 'var(--text)',
-        textDecoration: 'none',
-        fontWeight: 500,
-        fontSize: 13,
-        whiteSpace: 'nowrap',
-      }}
-    >
+    <a href="#/ayarlar" title="Bağlantı ayarları" className="conn-badge">
       <span style={{ position: 'relative', width: 8, height: 8 }}>
         {state === 'online' ? (
           <span style={{ position: 'absolute', inset: 0, borderRadius: 4, background: color, animation: 'ping 1.6s ease-out infinite' }} />

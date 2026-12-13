@@ -2,6 +2,31 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.8.0] — 2026-12-13
+
+Analiz ve Raporlar ekranlarının yeni görünümü (mobil ve web birlikte). Ortak tasarım dili: az renk, çizgi yerine
+boşluk ve ton farkı, ekranda tek birincil eylem (mürekkep rengi), büyük rakamlar ve başlıklar Saira Condensed.
+
+### Değişti
+
+- **Anlık analiz:** üstte koyu "gece bandı": ortam skoru ve son 10 dakikadaki gidişatı, skoru neyin düşürdüğünü
+  gösteren yığılmış çubuk (ciddi bir sorun skoru sınırladıysa o pay da ayrı gösterilir), anlık CO₂ / kişi /
+  sıcaklık ve yapılacak tek şey (en önemli öneri). Bölümler arasında çiplerle süzme.
+- **Kartlar:** durum renkli şerit yerine yumuşak rozet (İyi / Dikkat / Uyarı / Kritik), büyük değer, sade açıklama.
+  CO₂ tahmini kartında son 30 dakikanın grafiği, bugünkü hızla eşiğe kadar kesikli tahmin çizgisi ve uyarı eşiği;
+  havalandırma kartında pencere açılınca ve sonra CO₂ çubukları.
+- **Raporlar:** büyük harf notlu günlük karne (dünkü skora göre değişim, ders sayısı, CO₂ uygun süre, en kalabalık
+  an, israf), "Günün akışı" zaman çizelgesi (dersler notlarıyla, CO₂ ve gürültü aşımları ayrı şeritlerde), not
+  kutulu ders listesi (webde tablo), sütun grafikli son 7 gün (A sınırı çizgisiyle), 6 tonluk doluluk çizelgesi
+  ve renk ölçeği, eşik ihlalleri listesi. Webde "Yazdır / PDF" birincil düğme.
+- **Genel:** pill biçimli sekme düğmesi, webde koyu kenar menüsü, çizgisiz kartlar, birincil düğmeler mürekkep
+  renginde, ekran başlıkları ve büyük rakamlar Saira Condensed. Koyu tema da aynı dili izler.
+
+### Eklendi
+
+- Ortak katmanda ekran yardımcıları (birim testli): `scoreHero` (skor paneli), kart grafik verisi (`chart`,
+  `compare`), `dayTimeline` (günün akışı), `longDate`, `scoreChange`, `heatStep`.
+
 ## [1.7.0] — 2026-12-13
 
 Toplanan verilerin işlenmesi: anlık analizler, veritabanı ve raporlar. Yeni özellikler hem mobil uygulamada hem web

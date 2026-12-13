@@ -22,6 +22,7 @@ import {
   modelPerPersonRate,
   nodeReliability,
   perPersonCo2,
+  scoreHero,
   tempOutlook,
   trackAdvice,
   updateLinkStats,
@@ -314,6 +315,67 @@ describe('kartlar', () => {
     });
     const vent = cards.find((c) => c.id === 'ventilation')!;
     assert.match(vent.value, /^%\d+ düşüş$/);
-    assert.equal(cards.find((c) => c.id === 'co2-forecast')!.value, 'Düşüyor');
+    assert.equal(vent.compare?.length, 2);
+    assert.ok(vent.compare![0]!.value > vent.compare![1]!.value);
+    const fc = cards.find((c) => c.id === 'co2-forecast')!;
+    assert.equal(fc.value, 'Düşüyor');
+    assert.ok(fc.chart && fc.chart.points.length >= 2 && fc.chart.threshold === TH.co2Warn);
+    // Düşerken ileriye doğru tahmin çizgisi çizilmez
+    assert.equal(fc.chart.projection, undefined);
+  });
+
+  it('yükselen CO₂ için tahmin çizgisi eşiğe kadar uzanır', () => {
+    const now = T0 + 10 * MIN;
+    const empty = { co2: [], temp: [], hum: [], roomTemp: [], ductTemp: [], noise: [], lux: [], people: [] };
+    const cards = computeInsights({
+      now,
+      thresholds: TH,
+      history: { ...empty, co2: gen(10, (m) => 600 + 20 * m) },
+      minutely: empty,
+      aux: emptyAux(),
+      auxMinutely: emptyAux(),
+      nodeHistory: {},
+      linkStats: {},
+      adviceSpans: [],
+    });
+    const p = cards.find((c) => c.id === 'co2-forecast')!.chart!.projection!;
+    assert.equal(p.length, 2);
+    assert.ok(p[1]!.v >= TH.co2Warn && p[1]!.t > p[0]!.t);
+  });
+});
+
+describe('skor paneli', () => {
+  const parts = [
+    { key: 'co2' as const, label: 'CO₂', weight: 0.4, sub: 70, loss: 9.2 },
+    { key: 'noise' as const, label: 'Gürültü', weight: 0.2, sub: 75, loss: 5 },
+    { key: 'temp' as const, label: 'Sıcaklık', weight: 0.2, sub: 90, loss: 2 },
+    { key: 'hum' as const, label: 'Nem', weight: 0.1, sub: 80, loss: 2 },
+    { key: 'lux' as const, label: 'Aydınlık', weight: 0.1, sub: 100, loss: 0 },
+  ];
+  const ev = {
+    score: 82,
+    scoreLabel: 'İyi',
+    severity: 'warning' as const,
+    headline: 'CO₂ yükseliyor',
+    metric: {},
+    advice: [{ id: 'a', severity: 'warning' as const, icon: 'window-open', title: 'Bir pencereyi açın', detail: 'CO₂ yükseliyor.' }],
+    parts,
+  };
+  it('kayıpları en büyük ikisi + diğer olarak verir, gidişatı hesaplar', () => {
+    const now = T0 + 12 * MIN;
+    const h = scoreHero(ev, step([[1, 90], [2, 89], [8, 85], [12, 82]]), now)!;
+    assert.deepEqual(h.losses.map((l) => [l.label, l.loss]), [['CO₂', 9], ['Gürültü', 5], ['Diğer', 4]]);
+    assert.equal(h.trend, 'falling');
+    assert.equal(h.advice?.title, 'Bir pencereyi açın');
+  });
+  it('üst sınır uygulandıysa kalan pay ayrıca gösterilir', () => {
+    const h = scoreHero({ ...ev, score: 45, cap: 45 }, [], T0)!;
+    assert.equal(h.losses.reduce((a, l) => a + l.loss, 0) + 45, 100);
+    assert.equal(h.losses.at(-1)!.label, 'Ciddi sorun sınırı');
+  });
+  it('geçmiş yoksa gidişat belirsiz, veri yoksa panel yok', () => {
+    assert.equal(scoreHero(ev, [], T0)!.trend, undefined);
+    assert.equal(scoreHero(undefined, [], T0), undefined);
+    assert.equal(scoreHero({ ...ev, score: null }, [], T0), undefined);
   });
 });

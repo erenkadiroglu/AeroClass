@@ -5,6 +5,7 @@ import {
   Archivo_700Bold,
   useFonts,
 } from '@expo-google-fonts/archivo';
+import { SairaCondensed_600SemiBold, SairaCondensed_700Bold } from '@expo-google-fonts/saira-condensed';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -87,7 +88,14 @@ function Navigator() {
 }
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({ Archivo_400Regular, Archivo_500Medium, Archivo_600SemiBold, Archivo_700Bold });
+  const [loaded, error] = useFonts({
+    Archivo_400Regular,
+    Archivo_500Medium,
+    Archivo_600SemiBold,
+    Archivo_700Bold,
+    SairaCondensed_600SemiBold,
+    SairaCondensed_700Bold,
+  });
 
   useEffect(() => {
     if (loaded || error) void SplashScreen.hideAsync();

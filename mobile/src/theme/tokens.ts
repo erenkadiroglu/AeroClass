@@ -1,7 +1,8 @@
 import type { Severity } from '@/domain/types';
 
 /**
- * Tasarım dili: "kara tahta ve tebeşir".
+ * Tasarım dili: "kara tahta ve tebeşir". Az renk; çizgi yerine boşluk ve ton farkı; ekranda tek birincil eylem
+ * (mürekkep rengi). Büyük rakamlar ve başlıklar Saira Condensed, metinler Archivo.
  * Koyu tema bir sınıf tahtasının yeşilimsi arduvaz tonundan, metinler tebeşir beyazından gelir.
  * Durum renkleri renkli tebeşirleri andırır ve her zaman simge + metinle birlikte kullanılır
  * (renk körlüğünde de ayırt edilebilmesi için durum yalnızca renkle anlatılmaz).
@@ -22,6 +23,24 @@ export interface Palette {
   statusSoft: Record<Severity, string>;
   /** Çok serili grafikler (Sol/Orta/Sağ düğüm, karşılaştırma) için birbirinden ayrılan çizgi renkleri */
   series: [string, string, string];
+  /** Rozet yazısı: yumuşak zemin üstünde okunur durum rengi */
+  statusInk: Record<Severity, string>;
+  /** Mürekkep: seçili çip, birincil düğme, vurgulanan çubuk */
+  ink: string;
+  onInk: string;
+  /** Çipler, çubuk izleri, ikincil düğmeler */
+  muted: string;
+  /** Seçili segment (pill) */
+  elevated: string;
+  /** Vurgusuz çubuk (geçmiş günler) */
+  barMuted: string;
+  /** Gece paneli: analiz özetinin koyu bandı */
+  night: string;
+  nightRaised: string;
+  nightText: string;
+  nightDim: string;
+  /** Doluluk çizelgesinin 6 tonluk tek renk ölçeği (boş → dolu) */
+  heat: [string, string, string, string, string, string];
 }
 
 export const dark: Palette = {
@@ -44,6 +63,17 @@ export const dark: Palette = {
     serious: 'rgba(240,144,79,0.16)',
     critical: 'rgba(242,109,156,0.18)',
   },
+  statusInk: { good: '#9BE0BD', warning: '#F0D688', serious: '#F5A877', critical: '#F68FB4' },
+  ink: '#EEF1EA',
+  onInk: '#13201B',
+  muted: '#273831',
+  elevated: '#3A5046',
+  barMuted: '#3A4D44',
+  night: '#101A17',
+  nightRaised: '#1A2823',
+  nightText: '#F2F5F1',
+  nightDim: '#93A69C',
+  heat: ['#273831', '#2A4552', '#35607A', '#4A7FA3', '#6AA3CC', '#8EC5E8'],
 };
 
 export const light: Palette = {
@@ -61,12 +91,18 @@ export const light: Palette = {
   chalk: '#2E4038',
   series: ['#1D6796', '#7E4FB0', '#A85A12'],
   status: { good: '#1C8556', warning: '#9A7300', serious: '#C4480F', critical: '#B8215F' },
-  statusSoft: {
-    good: 'rgba(28,133,86,0.10)',
-    warning: 'rgba(154,115,0,0.11)',
-    serious: 'rgba(196,72,15,0.11)',
-    critical: 'rgba(184,33,95,0.11)',
-  },
+  statusSoft: { good: '#E2F1E9', warning: '#FBEFD5', serious: '#FBE6DC', critical: '#F8E1EA' },
+  statusInk: { good: '#146B45', warning: '#7A5600', serious: '#A63A0B', critical: '#9A1A4E' },
+  ink: '#13201B',
+  onInk: '#FFFFFF',
+  muted: '#E8ECE7',
+  elevated: '#FFFFFF',
+  barMuted: '#C9D3CD',
+  night: '#12241F',
+  nightRaised: '#1C302A',
+  nightText: '#F2F5F1',
+  nightDim: '#93A69C',
+  heat: ['#EEF1EC', '#D6E3EC', '#A9C6DB', '#6F9DC0', '#3D78A6', '#1D5A86'],
 };
 
 export const font = {
@@ -75,23 +111,30 @@ export const font = {
   semibold: 'Archivo_600SemiBold',
   bold: 'Archivo_700Bold',
   condensed: 'Archivo_600SemiBold',
+  /** Büyük rakamlar, not harfleri ve ekran başlıkları */
+  display: 'SairaCondensed_700Bold',
+  displaySemi: 'SairaCondensed_600SemiBold',
 } as const;
 
 /** Tip ölçeği (pt). Satır yüksekliği ≈ 1.3×; büyük rakamlar sıkı tutulur. */
 export const type = {
-  display: { fontFamily: font.bold, fontSize: 56, lineHeight: 58, letterSpacing: -1.5 },
-  title: { fontFamily: font.semibold, fontSize: 24, lineHeight: 30, letterSpacing: -0.3 },
+  display: { fontFamily: font.display, fontSize: 64, lineHeight: 64, letterSpacing: -0.5 },
+  title: { fontFamily: font.display, fontSize: 30, lineHeight: 34, letterSpacing: 0 },
   heading: { fontFamily: font.semibold, fontSize: 17, lineHeight: 22 },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21 },
   bodyStrong: { fontFamily: font.medium, fontSize: 15, lineHeight: 21 },
   small: { fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
   smallStrong: { fontFamily: font.medium, fontSize: 13, lineHeight: 18 },
   micro: { fontFamily: font.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0.2 },
-  value: { fontFamily: font.semibold, fontSize: 26, lineHeight: 30, letterSpacing: -0.5 },
+  /** Bölüm etiketi: küçük, aralıklı büyük harf (metni büyük harfle yazın) */
+  eyebrow: { fontFamily: font.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 1 },
+  value: { fontFamily: font.display, fontSize: 30, lineHeight: 32, letterSpacing: 0 },
+  /** Kart değerleri ve istatistikler */
+  numeral: { fontFamily: font.display, fontSize: 36, lineHeight: 38, letterSpacing: 0 },
 } as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 6, md: 10, lg: 16 } as const;
+export const radius = { sm: 6, md: 10, lg: 16, xl: 20, pill: 999 } as const;
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
   good: 'İyi',

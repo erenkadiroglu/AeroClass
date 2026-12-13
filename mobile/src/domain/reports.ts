@@ -321,3 +321,80 @@ export function heatLevel(v: number | null | undefined, max: number): number | u
 }
 
 export const reportNumber = num;
+
+const WEEKDAY_LONG = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+/** "2026-12-11" → "Cuma, 11 Aralık 2026" */
+export function longDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const wd = new Date(y!, m! - 1, d!).getDay();
+  return `${WEEKDAY_LONG[wd]}, ${d} ${MONTHS[m! - 1]} ${y}`;
+}
+
+/** Günün skoru, haftalık rapordaki bir önceki kayıtlı güne göre kaç puan değişti */
+export function scoreChange(week: WeekReport | undefined, date: string, score: number | undefined): number | undefined {
+  if (!week || score === undefined) return undefined;
+  const prev = [...week.days].filter((d) => d.date < date && d.minutes > 0 && d.score !== undefined).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  return prev ? Math.round(score - prev.score!) : undefined;
+}
+
+/** İhlal türü: zaman çizelgesindeki rengi belirler */
+export type ViolationKind = 'co2' | 'noise' | 'other';
+export const violationKind = (metric: string): ViolationKind => (metric === 'co2' ? 'co2' : metric === 'noise' ? 'noise' : 'other');
+
+export interface TimelineSpan {
+  /** Çizelgedeki yeri, % (0–100) */
+  left: number;
+  width: number;
+}
+
+export interface DayTimeline {
+  startHour: number;
+  endHour: number;
+  hours: number[];
+  lessons: (TimelineSpan & { start: number; end: number; letter?: string; ongoing?: boolean })[];
+  marks: (TimelineSpan & { kind: ViolationKind; label: string; start: number; end: number })[];
+}
+
+/**
+ * "Günün akışı" çizelgesi: dersler ve eşik ihlalleri saat ekseninde. Eksen en az 08:00–17:00'dir, daha erken ya
+ * da geç kayıt varsa genişler.
+ */
+export function dayTimeline(day: DayReport | undefined, lessons: LessonsReport | undefined): DayTimeline | undefined {
+  if (!day) return undefined;
+  const lessonList = lessons && lessons.date === day.date ? lessons.lessons : (day.lessons ?? []);
+  const violations = day.violations ?? [];
+  if (!lessonList.length && !violations.length) return undefined;
+  const base = new Date(day.day_start);
+  base.setHours(0, 0, 0, 0);
+  const t0 = base.getTime();
+  const hourOf = (t: number) => (t - t0) / 3_600_000;
+  const all = [...lessonList, ...violations];
+  const startHour = Math.min(8, Math.floor(Math.min(...all.map((x) => hourOf(x.start)))));
+  const endHour = Math.max(17, Math.ceil(Math.max(...all.map((x) => hourOf(x.end)))));
+  const span = Math.max(1, endHour - startHour);
+  const pos = (s: number, e: number): TimelineSpan => {
+    const left = ((hourOf(s) - startHour) / span) * 100;
+    const width = Math.max(0.6, ((e - s) / 3_600_000 / span) * 100);
+    return { left: Math.max(0, Math.min(100, left)), width: Math.min(width, 100 - Math.max(0, left)) };
+  };
+  return {
+    startHour,
+    endHour,
+    hours: Array.from({ length: span + 1 }, (_, i) => startHour + i),
+    lessons: lessonList.map((l) => ({ ...pos(l.start, l.end), start: l.start, end: l.end, letter: l.grade?.letter, ongoing: 'ongoing' in l ? (l.ongoing as boolean | undefined) : undefined })),
+    marks: violations.map((v) => ({ ...pos(v.start, v.end), kind: violationKind(v.metric), label: v.label, start: v.start, end: v.end })),
+  };
+}
+
+/** Doluluk çizelgesi hücresinin basamağı (0–5, 6 tonluk renk ölçeği için); veri yoksa undefined */
+export function heatStep(v: number | null | undefined, max: number, steps = 6): number | undefined {
+  const lv = heatLevel(v, max);
+  if (lv === undefined) return undefined;
+  if (lv <= 0) return 0;
+  return Math.max(1, Math.min(steps - 1, Math.ceil(lv * (steps - 1))));
+}
+
+/** Notun eşiği: A için en az 85 (kayıt servisindeki `grade` ile aynı) */
+export const GRADE_A_MIN = 85;

@@ -1,56 +1,70 @@
 import type { Insight } from '@/domain/insights';
 
 import { Icon } from './Icon';
+import { CompareBars, ForecastChart } from './InsightVisuals';
+import { Badge } from './kit';
 import { Sparkline } from './LineChart';
-import { sevColor, sevSoft } from './ui';
+import { SEVERITY_LABEL, sevColor } from './ui';
 
-/** Analiz sayfasındaki tek bir sonuç (mobildeki `InsightCard` ile aynı içerik). */
+/**
+ * Analiz sayfasındaki tek bir sonuç (mobildeki `InsightCard` ile aynı içerik): başlık ve durum rozeti, büyük değer,
+ * açıklama, varsa veriyi gösteren görsel ve satırlar.
+ */
 export function InsightCard({ item }: { item: Insight }) {
-  const tone = item.severity ? sevColor(item.severity) : 'var(--accent)';
   return (
-    <div
-      className="card insight"
-      style={{ borderLeft: item.severity ? `3px solid ${tone}` : undefined, opacity: item.pending ? 0.75 : 1 }}
-      aria-label={`${item.title}: ${item.value}`}
-    >
-      <div className="insight-head">
-        <span className="insight-icon" style={{ background: item.severity ? sevSoft(item.severity) : 'var(--raised)' }}>
-          <Icon name={item.icon} size={20} color={item.pending ? 'var(--text-faint)' : tone} />
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div className="t-small dim strong">{item.title}</div>
-          <div className="t-heading tabular" style={{ color: item.pending ? 'var(--text-faint)' : undefined }}>
-            {item.value}
-          </div>
-        </div>
+    <article className="card ins" aria-label={`${item.title}: ${item.value}`}>
+      <div className="ins-head">
+        <Icon name={item.icon} size={17} color="var(--text-faint)" />
+        <span className="title">{item.title}</span>
+        {item.pending ? <Badge label="Veri bekleniyor" /> : item.severity ? <Badge label={SEVERITY_LABEL[item.severity]} severity={item.severity} /> : null}
       </div>
+      <div className={`t-num ins-value${item.pending ? ' pending' : ''}`}>{item.value}</div>
       <div className="t-small dim">{item.detail}</div>
+
+      {item.chart ? (
+        <div className="ins-visual">
+          <ForecastChart chart={item.chart} />
+        </div>
+      ) : null}
+
+      {item.compare?.length ? (
+        <div className="ins-visual">
+          <CompareBars items={item.compare} />
+        </div>
+      ) : null}
+
       {item.bars?.length ? (
-        <div className="insight-bars">
+        <div className="ins-visual ins-bars">
           {item.bars.map((b) => (
-            <div key={b.label} className="insight-bar">
-              <span className="t-small">{b.label}</span>
-              <span className="insight-track">
-                <span style={{ width: `${Math.max(3, Math.min(100, b.value))}%`, background: sevColor(b.severity) }} />
+            <div key={b.label} className="ins-bar">
+              <span>{b.label}</span>
+              <span className="ins-track">
+                <span style={{ width: `${Math.max(3, Math.min(100, b.value))}%`, background: b.note === 'tam' ? 'var(--bar-muted)' : sevColor(b.severity) }} />
               </span>
-              <span className="t-small strong tabular" style={{ color: b.note === 'tam' ? 'var(--text-faint)' : sevColor(b.severity), textAlign: 'right' }}>
+              <span className="strong tabular" style={{ textAlign: 'right', color: b.note === 'tam' ? 'var(--text-faint)' : `var(--${b.severity}-ink)` }}>
                 {b.note}
               </span>
             </div>
           ))}
         </div>
       ) : null}
-      {item.spark && item.spark.length > 1 ? <Sparkline points={item.spark} color={tone} height={40} /> : null}
+
+      {item.spark && item.spark.length > 1 ? (
+        <div className="ins-visual">
+          <Sparkline points={item.spark} color="var(--accent)" height={48} />
+        </div>
+      ) : null}
+
       {item.lines?.length ? (
-        <ul className="insight-lines">
+        <ul className="ins-lines">
           {item.lines.map((l, i) => (
             <li key={i}>
-              <span className="insight-dot" style={{ background: l.severity ? sevColor(l.severity) : 'var(--text-faint)' }} />
-              <span className="t-small">{l.text}</span>
+              <span className="ins-dot" style={{ background: l.severity ? sevColor(l.severity) : 'var(--text-faint)' }} />
+              <span className="tabular">{l.text}</span>
             </li>
           ))}
         </ul>
       ) : null}
-    </div>
+    </article>
   );
 }
