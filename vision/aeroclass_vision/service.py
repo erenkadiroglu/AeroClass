@@ -184,7 +184,7 @@ def count_loop(cfg: Config, source: FrameSource, detector: PersonDetector, link:
             last_count = count
             fps = rate.rate(now)
             low_light = light_window.low_light()  # Son 10 sn'nin çoğunluğu; tek kareye göre titremez
-            payload = occupancy_payload(time.time(), count, window.mean_confidence(), fps, cfg.camera_id, low_light)
+            payload = occupancy_payload(time.time(), count, window.mean_confidence(), fps, cfg.camera_id, low_light, cfg.capacity)
             if link:
                 link.publish_occupancy(payload)
             log.info(

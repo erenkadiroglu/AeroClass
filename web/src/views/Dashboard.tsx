@@ -74,7 +74,6 @@ function HomeCamera() {
 export function Dashboard() {
   const now = useNow(1000);
   const roomName = useSettings((s) => s.roomName);
-  const capacity = useSettings((s) => s.thresholds.capacity);
   const t = useLive((s) => s.telemetry);
   const occ = useOccupancy();
   const ev = useLive((s) => s.evaluation);
@@ -143,7 +142,7 @@ export function Dashboard() {
             <StateChip
               icon={occ.state === 'no-camera' ? 'cctv-off' : occ.state === 'paused' ? 'pause-circle-outline' : 'account-group'}
               label="Kişi"
-              value={occ.people !== undefined ? `${occ.people}/${capacity}` : occ.state === 'no-camera' ? 'Kamera yok' : occ.state === 'paused' ? 'Durdu' : '—'}
+              value={occ.people !== undefined ? `${occ.people}` : occ.state === 'no-camera' ? 'Kamera yok' : occ.state === 'paused' ? 'Durdu' : '—'}
               note={occ.state === 'live' && occ.occupancy ? occupancyFreshness(occ.occupancy, now, ago) : undefined}
               active={(occ.people ?? 0) > 0}
               href="#/kamera"

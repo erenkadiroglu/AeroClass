@@ -54,7 +54,7 @@ const CHAINS: Record<'occupancy' | 'command', Pt[]> = {
   ],
 };
 
-const CHANNEL_LABEL: Record<Channel, string> = { telemetry: 'Sensör', occupancy: 'Kişi sayımı', status: 'Cihaz durumu', event: 'Olay / özet', command: 'Komut' };
+const CHANNEL_LABEL: Record<Channel, string> = { telemetry: 'Ölçümler', occupancy: 'Kişi sayımı', status: 'Cihaz durumu', event: 'Olay / özet', command: 'Komut' };
 const CHANNEL_ICON: Record<Channel, string> = { telemetry: 'chip', occupancy: 'cctv', status: 'lan-connect', event: 'bell-outline', command: 'console-line' };
 
 const rate = (s: ChannelStats, now: number) => s.recent.filter((t) => now - t < 10_000).length / 10;
@@ -199,11 +199,14 @@ const MessageRow = memo(function MessageRow({ m }: { m: FlowMessage }) {
           {clock(m.ts)}
         </span>
         <Icon name={CHANNEL_ICON[m.channel]} size={15} color="var(--text-dim)" />
-        <span className="t-small strong" style={{ width: 150 }}>
-          {CHANNEL_LABEL[m.channel]}
+        <span className="t-small strong" style={{ flexShrink: 0 }}>
+          {m.title ?? CHANNEL_LABEL[m.channel]}
           {out ? ' (gönderildi)' : ''}
         </span>
-        <span className="t-micro faint" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span className="t-small dim" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={m.detail}>
+          {m.detail ?? ''}
+        </span>
+        <span className="t-micro faint" style={{ flexShrink: 1, minWidth: 0, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={m.topic}>
           {m.topic}
         </span>
         {!m.valid ? (

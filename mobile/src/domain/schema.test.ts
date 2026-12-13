@@ -14,6 +14,10 @@ describe('Kişi sayımı sözleşmesi', () => {
   it('kişi sayımı ve durum mesajlarını ayrıştırır', () => {
     assert.equal(parseOccupancy('{"count":17,"confidence":0.8}')?.count, 17);
     assert.equal(parseOccupancy('{"count":-1}'), null);
+    assert.equal(parseOccupancy('{"count":3,"capacity":40}')?.capacity, 40);
+    // Bozuk kapasite yalnızca yok sayılır; sayı geçerli kalır.
+    assert.equal(parseOccupancy('{"count":3,"capacity":"kırk"}')?.count, 3);
+    assert.equal(parseOccupancy('{"count":3,"capacity":0}')?.capacity, undefined);
     assert.equal(parseStatus('online')?.online, true);
     assert.equal(parseStatus('{"online":false}')?.online, false);
     assert.equal(parseStatus('{"online":true,"camera":"ok","paused":false}')?.camera, 'ok');

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 
 import { analyze, type SeriesAnalysis } from '@/domain/analysis';
 import { compareNodes, nodeLabel } from '@/domain/nodes';
+import { withRoomCapacity } from '@/domain/thresholds';
 import type { MetricKey, SensorMetricKey } from '@/domain/types';
 import { useLive, type Point } from '@/store/live';
 import { useSettings } from '@/store/settings';
@@ -27,7 +28,9 @@ const rangeMs = (range: RangeKey) => RANGES.find((r) => r.value === range)!.ms;
 export function useSeries(metric: MetricKey, range: RangeKey): { points: Point[]; ms: number; stats?: SeriesStats; analysis?: SeriesAnalysis } {
   const raw = useLive((s) => s.history[metric]);
   const minutely = useLive((s) => s.minutely[metric]);
-  const thresholds = useSettings((s) => s.thresholds);
+  const settingsThresholds = useSettings((s) => s.thresholds);
+  const capacity = useLive((s) => s.occupancy?.capacity);
+  const thresholds = useMemo(() => withRoomCapacity(settingsThresholds, { capacity }), [settingsThresholds, capacity]);
   const ms = rangeMs(range);
   return useMemo(() => {
     const src = range === '24h' ? [...minutely, ...raw.slice(-1)] : raw;

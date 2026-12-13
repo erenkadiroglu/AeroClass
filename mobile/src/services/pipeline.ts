@@ -1,8 +1,10 @@
 import { evaluate } from '@/domain/evaluate';
 import { SENSOR_METRICS, severityRank } from '@/domain/metrics';
 import { isFwObject, parseFwHealth, parseFwStatus, parseFwTelemetry, parseFwTopic, type FwTopic } from '@/domain/firmware';
+import { describeMessage } from '@/domain/flowLabel';
 import { combineNodes, nodeSummaries, VISION_NODE } from '@/domain/nodes';
 import { parseOccupancy, parseStatus, topics } from '@/domain/schema';
+import { withRoomCapacity } from '@/domain/thresholds';
 import type { Channel, MetricKey, SourceMode, Thresholds, VisionCommand } from '@/domain/types';
 import type { Scenario } from '@/services/simulation/engine';
 import { emptyHistory, useLive, type Point, type SensorEntry } from '@/store/live';
@@ -143,7 +145,7 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
       telemetry: live.telemetry,
       occupancy: live.occupancy,
       vision: live.nodes.vision,
-      thresholds,
+      thresholds: withRoomCapacity(thresholds, live.occupancy),
       now: t,
       nodes: nodeSummaries(live.sensors, live.nodes),
     });
@@ -227,6 +229,7 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
       bytes: msg.payload.length,
       payload: msg.payload,
       valid,
+      ...describeMessage(route.fw ? { fw: route.fw } : { vision: route.vision }, msg.payload),
     });
 
     // Durum mesajı da değerlendirmeyi değiştirir (ör. kamera koptu, sayım duraklatıldı).

@@ -84,7 +84,8 @@ export const useSettings = create<SettingsState>()(
           notifications: p.notifications ?? current.notifications,
           theme: p.theme ?? current.theme,
           mqtt: { ...current.mqtt, ...p.mqtt },
-          thresholds: { ...current.thresholds, ...p.thresholds },
+          // Kapasite artık uygulamada ayarlanmıyor (kişi sayım servisi gönderir); eski bir ayar kalmışsa yok sayılır.
+          thresholds: { ...current.thresholds, ...p.thresholds, capacity: current.thresholds.capacity },
         };
       },
     },

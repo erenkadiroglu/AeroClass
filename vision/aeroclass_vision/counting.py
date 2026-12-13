@@ -192,13 +192,18 @@ CAMERA_CONNECTING = "connecting"
 CAMERA_NO_SIGNAL = "no_signal"
 
 
-def occupancy_payload(ts: float, count: int, confidence: float | None, fps: float, source: str, low_light: bool) -> dict:
+def occupancy_payload(
+    ts: float, count: int, confidence: float | None, fps: float, source: str, low_light: bool, capacity: int | None = None
+) -> dict:
     payload: dict = {"v": CONTRACT_VERSION, "ts": int(ts), "count": int(count)}
     if confidence is not None:
         payload["confidence"] = round(confidence, 2)
     payload["fps"] = round(fps, 1)
     payload["source"] = source
     payload["lowLight"] = bool(low_light)
+    # Sınıf kapasitesi servisin ayarıdır (ROOM_CAPACITY); uygulama göstermez, "Kapasite aşıldı" uyarısında kullanır.
+    if capacity:
+        payload["capacity"] = int(capacity)
     return payload
 
 

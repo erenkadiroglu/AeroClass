@@ -133,7 +133,7 @@ Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul
 ## `occupancy`
 
 ```json
-{ "v": 1, "ts": 1764590000, "count": 17, "confidence": 0.82, "fps": 4.0, "source": "tapo-c200", "lowLight": false }
+{ "v": 1, "ts": 1764590000, "count": 17, "confidence": 0.82, "fps": 4.0, "source": "tapo-c200", "lowLight": false, "capacity": 30 }
 ```
 
 | Alan | Tip | Açıklama |
@@ -143,6 +143,7 @@ Uygulama ayrıca 30 saniye boyunca veri gelmeyen düğümü çevrimdışı kabul
 | `fps` | sayı | Görüntü işleme hızı (kare/sn) |
 | `source` | metin | Kamera kimliği |
 | `lowLight` | mantıksal | Kamera gece görüşünde (kızılötesi) ya da ortam çok karanlık; sayım güvenilirliği düşük |
+| `capacity` | tamsayı (1–500), isteğe bağlı | Sınıf kapasitesi; servisin `.env` dosyasındaki `ROOM_CAPACITY`. Uygulamalarda gösterilmez ve ayarlanmaz, yalnızca "Kapasite aşıldı" uyarısında kullanılır. Gelmezse 30 varsayılır. |
 
 **Sıklık:** Sayı değiştiği anda gönderilir (uçtan uca ~1–1,5 sn). Sayı aynı kaldıkça 5 sn'de bir tekrar gönderilir
 ("servis hâlâ çalışıyor" sinyali). Böylece sayı anında güncellenir, broker trafiği de sabit 2 sn aralığa göre azalır.

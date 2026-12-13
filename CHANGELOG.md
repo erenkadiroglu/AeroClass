@@ -2,6 +2,27 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.6.0] — 2026-12-13
+
+### Değişti
+
+- **Kapasite artık sunucuda ayarlanıyor:** Sınıf kapasitesi uygulamada ve web panelde gösterilmez ve Ayarlar ›
+  Eşikler'den kaldırıldı. Panelde "Kişi" kutucuğu yalnızca mevcut sayıyı gösterir (`24`, eskiden `24/30`); kişi
+  sayımı sayfasındaki "/ 30 kişi" ve doluluk çubuğu, grafikteki kapasite çizgisi kaldırıldı. Kapasiteyi kişi sayım
+  servisi `.env` dosyasındaki `ROOM_CAPACITY` (varsayılan 30) ile belirler ve her `occupancy` mesajında
+  `capacity` alanıyla gönderir; uygulamalar bunu yalnızca "Kapasite aşıldı" uyarısında kullanır. Alan isteğe
+  bağlıdır: eski servis sürümünde 30 varsayılır.
+- **Veri akışı günlüğünde sensör adları:** Mesajlar "Sensör" yerine düğüm ve sensörlerle adlandırılır, ör.
+  "Sol düğüm · ölçüm — DS18B20 ısı · BH1750 ışık · MC-38 pencere · INMP441 ses · MQ-135 hava", "Orta düğüm ·
+  sensör sağlığı", "Kamera · kişi sayımı — 24 kişi (YOLO)". Süzgeçteki "Sensör" düğmesinin adı "Ölçümler" oldu.
+
+### Eklendi
+
+- **Telefona aktar (QR):** Web paneli Ayarlar'da canlı moddayken bir QR kod gösterir. Telefon kamerasıyla
+  okutulunca mobil uygulamanın Ayarlar ekranı aynı broker adresi, kullanıcı adı ve konu kökleriyle dolu açılır;
+  şifre QR'a konmaz, telefonda girilir. Böylece mobil ve web aynı verileri gösterir.
+- Kişi sayım servisi 1.4.0: `ROOM_CAPACITY` ayarı (0 = gönderme).
+
 ## [1.5.0] — 2026-12-12
 
 Sensör düğümlerinin gerçek yazılımına (FW 0.6) uyum. Kişi sayımının uygulamaya giden mesajları değişmedi; servis

@@ -10,7 +10,7 @@ import { Icon } from './Icon';
 import { Txt } from './Txt';
 
 export const CHANNEL_LABEL: Record<Channel, string> = {
-  telemetry: 'Sensör',
+  telemetry: 'Ölçümler',
   occupancy: 'Kişi sayımı',
   status: 'Cihaz durumu',
   event: 'Olay / özet',
@@ -45,7 +45,7 @@ export const MessageRow = memo(function MessageRow({ m }: { m: FlowMessage }) {
       onPress={() => setOpen((o) => !o)}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
-      accessibilityLabel={`${CHANNEL_LABEL[m.channel]} mesajı, ${clock(m.ts)}${m.valid ? '' : ', geçersiz'}`}
+      accessibilityLabel={`${m.title ?? CHANNEL_LABEL[m.channel]} mesajı, ${clock(m.ts)}${m.valid ? '' : ', geçersiz'}`}
       style={[styles.row, { borderTopColor: c.line }]}
     >
       <View style={styles.head}>
@@ -55,7 +55,7 @@ export const MessageRow = memo(function MessageRow({ m }: { m: FlowMessage }) {
         </Txt>
         <Icon name={CHANNEL_ICON[m.channel]} size={14} color={c.textDim} />
         <Txt variant="smallStrong" style={{ flex: 1 }} numberOfLines={1}>
-          {CHANNEL_LABEL[m.channel]}
+          {m.title ?? CHANNEL_LABEL[m.channel]}
           {out ? ' (gönderildi)' : ''}
         </Txt>
         {!m.valid ? (
@@ -68,6 +68,11 @@ export const MessageRow = memo(function MessageRow({ m }: { m: FlowMessage }) {
           </Txt>
         )}
       </View>
+      {m.detail ? (
+        <Txt variant="small" tone="dim" numberOfLines={2} style={{ marginLeft: 26 }}>
+          {m.detail}
+        </Txt>
+      ) : null}
       <Txt variant="micro" tone="faint" numberOfLines={1} style={{ marginLeft: 26 }}>
         {m.topic}
       </Txt>

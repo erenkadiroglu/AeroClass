@@ -28,6 +28,8 @@ class Config:
     # Düğüm yazılımının başlık kökü; kişi sayısı düğümlere `<kök>/sinif/doluluk` olarak da gider. "" = gönderilmez.
     sensor_root: str = "aeroforge/aeroclass/d101"
     camera_id: str = "tapo-c200"
+    # Sınıf kapasitesi (kişi). Her kişi sayısı mesajıyla gönderilir; uygulamalarda ayarlanmaz. 0 = gönderilmez.
+    capacity: int = 30
     model: str = "yolo11s.pt"
     imgsz: int = 960
     device: str = ""  # "" = otomatik (CPU / CUDA), "cpu", "0" …
@@ -76,6 +78,14 @@ def _float(name: str, default: float, minimum: float | None = None) -> float:
     if minimum is not None and value < minimum:
         raise SystemExit(f"{name} en az {minimum} olmalı, okunan değer: {value}")
     return value
+
+
+def _capacity() -> int:
+    """`ROOM_CAPACITY`: sınıfın kişi kapasitesi (1–500). 0 = gönderilmez."""
+    value = _float("ROOM_CAPACITY", 30, 0)
+    if value != int(value) or value > 500:
+        raise SystemExit(f"ROOM_CAPACITY 0–500 arasında tamsayı olmalı, okunan değer: {value:g}")
+    return int(value)
 
 
 def normalize_sensor_root(raw: str) -> str:
@@ -152,6 +162,7 @@ def load_config(argv: list[str] | None = None) -> Config:
         source=args.source,
         **_mqtt_settings(),
         camera_id=_env("CAMERA_ID", "tapo-c200"),
+        capacity=_capacity(),
         model=args.model,
         imgsz=args.imgsz,
         device=_env("DEVICE", ""),

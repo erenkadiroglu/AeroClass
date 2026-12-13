@@ -33,6 +33,8 @@ export const occupancySchema = z.object({
   fps: num.min(0).optional(),
   source: z.string().max(64).optional(),
   lowLight: z.boolean().optional(),
+  // Biçimi bozuksa yalnızca bu alan yok sayılır; sayı yine geçerlidir.
+  capacity: z.number().int().min(1).max(500).optional().catch(undefined),
 });
 
 const CAMERA_STATES: readonly CameraState[] = ['ok', 'connecting', 'no_signal'];

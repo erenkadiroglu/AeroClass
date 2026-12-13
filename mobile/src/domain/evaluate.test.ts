@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { evaluate } from './evaluate';
-import { DEFAULT_THRESHOLDS } from './thresholds';
+import { DEFAULT_THRESHOLDS, withRoomCapacity } from './thresholds';
 import type { Telemetry } from './types';
 
 const now = Date.now();
@@ -157,6 +157,14 @@ describe('evaluate', () => {
 
   it('kapasite aşımını bildirir', () => {
     assert.ok(run({}, 40).advice.some((a) => a.id === 'capacity'));
+  });
+
+  it('servisin gönderdiği kapasiteyi kullanır', () => {
+    const th = (capacity: number) => withRoomCapacity(DEFAULT_THRESHOLDS, { capacity });
+    const occ = { ts: now, count: 40, capacity: 50 };
+    assert.ok(!evaluate({ telemetry: base, occupancy: occ, thresholds: th(50), now }).advice.some((a) => a.id === 'capacity'));
+    assert.ok(evaluate({ telemetry: base, occupancy: { ...occ, count: 25 }, thresholds: th(20), now }).advice.some((a) => a.id === 'capacity'));
+    assert.equal(withRoomCapacity(DEFAULT_THRESHOLDS, undefined), DEFAULT_THRESHOLDS);
   });
 
   it('bayat veride sensör uyarısı verir', () => {

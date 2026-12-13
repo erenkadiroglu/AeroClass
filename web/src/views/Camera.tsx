@@ -108,7 +108,6 @@ export function Camera() {
   const connection = useLive((s) => s.connection);
   const source = useSettings((s) => s.source);
   const mqtt = useSettings((s) => s.mqtt);
-  const capacity = useSettings((s) => s.thresholds.capacity);
   // Canlı görüntü yalnızca kullanıcı açınca bağlanır; sayfadan çıkınca kapanır.
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -131,7 +130,6 @@ export function Camera() {
   const firstProblem = checks.find((x) => x.state === 'fail');
 
   const stateColor = live ? 'var(--good)' : occ.state === 'paused' || occ.state === 'waiting' ? 'var(--text-dim)' : 'var(--warning)';
-  const fill = live && capacity > 0 ? Math.min(1, (occ.people ?? 0) / capacity) : 0;
   const roi = vision?.roi === undefined ? '—' : vision.roi ? 'Çizilmiş (yalnızca bu alan)' : 'Tüm görüntü';
 
   return (
@@ -165,16 +163,13 @@ export function Camera() {
                 </span>
               ) : null}
             </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }} aria-label={live ? `Odada ${occ.people} kişi, kapasite ${capacity}` : 'Kişi sayısı bilinmiyor'}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }} aria-label={live ? `Odada ${occ.people} kişi` : 'Kişi sayısı bilinmiyor'}>
               <span className="t-display tabular">{live ? num(occ.people ?? 0) : '—'}</span>
-              <span className="t-title dim">/ {num(capacity)} kişi</span>
-            </div>
-            <div className="bar" style={{ marginTop: 14 }}>
-              <span style={{ width: `${fill * 100}%`, background: fill >= 1 ? 'var(--critical)' : 'var(--accent)' }} />
+              <span className="t-title dim">kişi</span>
             </div>
             <p className="t-small dim" style={{ margin: '10px 0 0' }}>
               {live
-                ? `Doluluk %${num(fill * 100)} · anlık; tek karelik titremeler süzülür`
+                ? 'Anlık sayı; tek karelik titremeler süzülür'
                 : occ.state === 'paused'
                   ? 'Kamera görüntüsü işlenmiyor, kişi sayısı gönderilmiyor. Açmak için aşağıdaki anahtarı kullanın.'
                   : firstProblem

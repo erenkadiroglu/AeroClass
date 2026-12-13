@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 
@@ -11,6 +11,7 @@ import { Segmented } from '@/components/Segmented';
 import { Txt } from '@/components/Txt';
 import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
 import { brokerWarnings, normalizeMqtt } from '@/domain/broker';
+import { parseConnectParams } from '@/domain/connectLink';
 import { DEFAULT_SENSOR_ROOT, FW_SCHEMA_VERSION, sensorTopics } from '@/domain/firmware';
 import { CONTRACT_VERSION, topics } from '@/domain/schema';
 import { THRESHOLD_FIELDS } from '@/domain/thresholds';
@@ -126,6 +127,20 @@ export default function Settings() {
   const [scenario, setScenarioState] = useState<Scenario | undefined>(currentScenario());
 
   useEffect(() => setDraft(s.mqtt), [s.mqtt]);
+
+  // Web panelindeki QR kod okutulunca (aeroclass://settings?url=…) bağlantı bilgileri buraya dolar.
+  // Şifre bağlantıda yoktur: aynı sunucu ve kullanıcıysa kayıtlı şifre korunur, değilse elle girilir.
+  const params = useLocalSearchParams();
+  const [imported, setImported] = useState(false);
+  useEffect(() => {
+    const p = parseConnectParams(params);
+    if (!p) return;
+    const same = p.url === s.mqtt.url && (p.username ?? s.mqtt.username) === s.mqtt.username;
+    setDraft((d) => ({ ...d, ...p, password: same ? s.mqtt.password : '' }));
+    setImported(true);
+    router.setParams({ url: undefined, user: undefined, root: undefined, prefix: undefined, room: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.url, params.user]);
   useEffect(() => {
     setScenarioState(currentScenario());
   }, [s.source, connection]);
@@ -138,6 +153,16 @@ export default function Settings() {
 
   return (
     <Screen title="Ayarlar" subtitle="Bağlantı, eşikler ve görünüm">
+      {imported && dirty ? (
+        <View style={[styles.warn, { backgroundColor: c.raised, marginBottom: space.lg }]} accessibilityRole="alert">
+          <View style={styles.warnRow}>
+            <Icon name="qrcode-scan" size={16} color={c.accent} />
+            <Txt variant="small" style={{ flex: 1 }}>
+              Bağlantı bilgileri web panelden alındı. Aşağıda “EMQX Cloud bağlantısı” bölümünde şifreyi girip “Kaydet” düğmesine basın.
+            </Txt>
+          </View>
+        </View>
+      ) : null}
       <Section title="Veri kaynağı" hint="Donanım hazır olduğunda Canlı moda geçin">
         <Segmented
           accessibilityLabel="Veri kaynağı"

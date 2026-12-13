@@ -160,6 +160,10 @@ class TestPayloads:
         p = occupancy_payload(1765370000.7, 17, 0.8234, 1.94, "tapo-c200", False)
         assert p == {"v": 1, "ts": 1765370000, "count": 17, "confidence": 0.82, "fps": 1.9, "source": "tapo-c200", "lowLight": False}
 
+    def test_occupancy_carries_capacity(self):
+        assert occupancy_payload(0, 3, None, 2, "cam", False, 40)["capacity"] == 40
+        assert "capacity" not in occupancy_payload(0, 3, None, 2, "cam", False, 0)
+
     def test_occupancy_omits_unknown_confidence(self):
         assert "confidence" not in occupancy_payload(0, 0, None, 2, "cam", True)
 

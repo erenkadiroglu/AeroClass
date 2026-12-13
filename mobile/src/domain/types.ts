@@ -76,6 +76,8 @@ export interface Occupancy {
   source?: string;
   /** Kamera gece görüşünde (kızılötesi) ya da ortam çok karanlık: sayım güvenilirliği düşük */
   lowLight?: boolean;
+  /** Sınıf kapasitesi. Servisin ayarıdır (`ROOM_CAPACITY`); uygulamada gösterilmez, yalnızca uyarıda kullanılır. */
+  capacity?: number;
 }
 
 /**
@@ -140,6 +142,10 @@ export interface FlowMessage {
   payload: string;
   /** Şemaya uymayan mesajlar işaretlenir, uygulama bunları yok sayar. */
   valid: boolean;
+  /** Akış günlüğündeki başlık: hangi düğüm / hangi sensörler (ör. "Sol düğüm · ölçüm") */
+  title?: string;
+  /** Başlığın altındaki açıklama (ör. "BH1750 ışık · INMP441 ses") */
+  detail?: string;
 }
 
 /** Kişi sayım servisine komut (`cmd/vision`, retained). */

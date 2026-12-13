@@ -17,6 +17,8 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   humMin: 30,
   humMax: 60,
   luxMin: 300,
+  // Sınıf kapasitesi uygulamadan ayarlanmaz: kişi sayım servisi (`ROOM_CAPACITY`) her mesajda gönderir.
+  // Bu değer yalnızca servis kapasite göndermediğinde (eski sürüm, simülasyon) kullanılır.
   capacity: 30,
 };
 
@@ -38,7 +40,6 @@ export const THRESHOLD_FIELDS: {
   { key: 'humMin', label: 'En düşük nem', unit: '%', step: 1, min: 10, max: 50 },
   { key: 'humMax', label: 'En yüksek nem', unit: '%', step: 1, min: 40, max: 90 },
   { key: 'luxMin', label: 'En düşük aydınlık', unit: 'lx', step: 25, min: 100, max: 1000 },
-  { key: 'capacity', label: 'Sınıf kapasitesi', unit: 'kişi', step: 1, min: 1, max: 200 },
 ];
 
 /** Uyarı eşiğinin kritik eşikten büyük girilmesi gibi tutarsızlıkları düzeltir. */
@@ -50,4 +51,10 @@ export function sanitizeThresholds(t: Thresholds): Thresholds {
     tempMax: Math.max(t.tempMax, t.tempMin + 1),
     humMax: Math.max(t.humMax, t.humMin + 5),
   };
+}
+
+/** Servisin gönderdiği kapasite varsa onu kullanır (kapasite uygulamada ayarlanmaz). */
+export function withRoomCapacity(t: Thresholds, occupancy: { capacity?: number } | undefined): Thresholds {
+  const c = occupancy?.capacity;
+  return c !== undefined && c > 0 && c !== t.capacity ? { ...t, capacity: c } : t;
 }

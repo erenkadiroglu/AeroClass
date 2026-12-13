@@ -178,9 +178,9 @@ export function metricGuides(key: MetricKey, t: Thresholds): { value: number; se
     case 'lux':
       return [{ value: t.luxMin, severity: 'warning', label: 'En az' }];
     case 'ductTemp':
-      return [];
     case 'people':
-      return [{ value: t.capacity, severity: 'serious', label: 'Kapasite' }];
+      // Kapasite ekranlarda gösterilmez (servisin ayarıdır); yalnızca "Kapasite aşıldı" uyarısında kullanılır.
+      return [];
   }
 }
 

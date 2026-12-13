@@ -73,7 +73,6 @@ export default function CameraScreen() {
   const connection = useLive((s) => s.connection);
   const source = useSettings((s) => s.source);
   const mqtt = useSettings((s) => s.mqtt);
-  const capacity = useSettings((s) => s.thresholds.capacity);
 
   // Gönderilen ama servisin henüz onaylamadığı tercih (true = duraklat)
   const [pending, setPending] = useState<{ paused: boolean; at: number }>();
@@ -127,7 +126,6 @@ export default function CameraScreen() {
 
   const stateSeverity: Severity | undefined = live ? 'good' : occ.state === 'paused' || occ.state === 'waiting' ? undefined : 'warning';
   const stateColor = stateSeverity ? c.status[stateSeverity] : c.textDim;
-  const fill = live && capacity > 0 ? Math.min(1, (occ.people ?? 0) / capacity) : 0;
   const checkColor = (s: CheckState) => (s === 'ok' ? c.status.good : s === 'fail' ? c.status.critical : s === 'wait' ? c.status.warning : c.textFaint);
 
   const roi = vision?.roi === undefined ? '—' : vision.roi ? 'Çizilmiş (yalnızca bu alan)' : 'Tüm görüntü';
@@ -159,21 +157,18 @@ export default function CameraScreen() {
             </Txt>
           ) : null}
         </View>
-        <View style={styles.heroNum} accessible accessibilityLabel={live ? `Odada ${occ.people} kişi, kapasite ${capacity}` : 'Kişi sayısı bilinmiyor'}>
+        <View style={styles.heroNum} accessible accessibilityLabel={live ? `Odada ${occ.people} kişi` : 'Kişi sayısı bilinmiyor'}>
           <Txt variant="display" tabular>
             {live ? num(occ.people ?? 0) : '—'}
           </Txt>
           <Txt variant="title" tone="dim">
             {' '}
-            / {num(capacity)} kişi
+            kişi
           </Txt>
-        </View>
-        <View style={[styles.bar, { backgroundColor: c.raised }]}>
-          <View style={[styles.barFill, { width: `${fill * 100}%`, backgroundColor: fill >= 1 ? c.status.critical : c.accent }]} />
         </View>
         <Txt variant="small" tone="dim" style={{ marginTop: space.sm }}>
           {live
-            ? `Doluluk %${num(fill * 100)} · anlık; tek karelik titremeler süzülür`
+            ? 'Anlık sayı; tek karelik titremeler süzülür'
             : occ.state === 'paused'
               ? 'Kamera görüntüsü işlenmiyor, kişi sayısı gönderilmiyor. Açmak için aşağıdaki anahtarı kullanın.'
               : firstProblem
@@ -352,8 +347,6 @@ const styles = StyleSheet.create({
   note: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md, marginBottom: space.lg },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   heroNum: { flexDirection: 'row', alignItems: 'baseline', marginTop: space.sm },
-  bar: { height: 8, borderRadius: 4, overflow: 'hidden', marginTop: space.md },
-  barFill: { height: 8, borderRadius: 4 },
   h: { marginTop: space.xl, marginBottom: space.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingVertical: space.md },

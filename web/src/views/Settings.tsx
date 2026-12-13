@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import qrcode from 'qrcode-generator';
+import { useEffect, useMemo, useState } from 'react';
 
-import { brokerWarnings, normalizeMqtt } from '@/domain/broker';
+import { brokerWarnings, normalizeMqtt, parseBrokerUrl } from '@/domain/broker';
+import { encodeConnectLink } from '@/domain/connectLink';
 import { DEFAULT_SENSOR_ROOT, FW_SCHEMA_VERSION, sensorTopics } from '@/domain/firmware';
 import { CONTRACT_VERSION, topics } from '@/domain/schema';
 import { THRESHOLD_FIELDS } from '@/domain/thresholds';
@@ -39,6 +41,34 @@ function Field({ label, hint, ...props }: { label: string; hint?: string } & Rea
       <input className="input" autoComplete="off" spellCheck={false} {...props} />
       {hint ? <span className="t-micro faint">{hint}</span> : null}
     </label>
+  );
+}
+
+/**
+ * Kayıtlı bağlantı ayarlarını telefona aktaran QR kod. Telefon kamerasıyla okutulunca AeroClass uygulamasının
+ * Ayarlar ekranı aynı adres, kullanıcı ve konu kökleriyle açılır. Şifre QR'a konmaz; telefonda girilir.
+ */
+function TransferQr({ mqtt }: { mqtt: MqttConfig }) {
+  const link = useMemo(() => encodeConnectLink({ ...mqtt, username: mqtt.username ?? '' }), [mqtt]);
+  const src = useMemo(() => {
+    const qr = qrcode(0, 'M');
+    qr.addData(link);
+    qr.make();
+    return qr.createDataURL(5, 2);
+  }, [link]);
+  return (
+    <div className="card" style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+      <img src={src} alt="Telefona aktarma QR kodu" width={168} height={168} style={{ imageRendering: 'pixelated', borderRadius: 8, background: '#fff' }} />
+      <div style={{ flex: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span className="t-small strong">Telefonda aynı verileri görmek için</span>
+        <ol className="t-small dim" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+          <li>Telefonda AeroClass uygulaması kurulu olsun.</li>
+          <li>Telefonun kamerasını bu QR koda tutun, çıkan bağlantıya dokunun.</li>
+          <li>Uygulamanın Ayarlar ekranı dolu açılır. Şifreyi girip “Kaydet” deyin.</li>
+        </ol>
+        <span className="t-micro faint">Şifre QR koda konmaz. Kullanıcı adı: {mqtt.username || '—'}</span>
+      </div>
+    </div>
   );
 }
 
@@ -206,6 +236,12 @@ export function Settings() {
               </div>
             </div>
           </Section>
+
+          {s.source === 'mqtt' && parseBrokerUrl(s.mqtt.url)?.scheme === 'wss' && !s.mqtt.url.includes('ADRES') ? (
+            <Section title="Telefona aktar" hint="Mobil uygulamayı bu paneldeki bağlantı ayarlarıyla kurar">
+              <TransferQr mqtt={s.mqtt} />
+            </Section>
+          ) : null}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
