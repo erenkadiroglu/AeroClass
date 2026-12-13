@@ -1,6 +1,6 @@
 import type { Point } from '../analysis';
 import type { Evaluation } from '../evaluate';
-import { nodeLabel } from '../nodes';
+import { HVAC_DELTA, nodeLabel } from '../nodes';
 import { METRICS } from '../metrics';
 import type { MetricKey, Severity, Telemetry, Thresholds } from '../types';
 import { crowdForecast, modelPerPersonRate, perPersonCo2 } from './crowd';
@@ -8,7 +8,7 @@ import { energyWaste, hvacSession, lightingState } from './energy';
 import { co2Forecast, tempOutlook } from './forecast';
 import { adviceOutcomes, type AdviceSpan } from './outcome';
 import { compareSides, findAnomalies, nodeReliability, stepCause, type NodeHistory, type NodeLinkStats } from './quality';
-import { MIN, bucketize, clockText, durationText, fmt, joinSeries, mean, startOfDay } from './series';
+import { MIN, bucketize, clockText, durationText, fmt, joinSeries, mean, startOfDay, valueAt } from './series';
 import { achLevel, ventilationEvents } from './ventilation';
 
 export * from './crowd';
@@ -464,7 +464,29 @@ function energyCards(i: InsightInput, th: Thresholds, windowsAll: Point[]): Insi
   if (!duct.length) {
     out.push({ id: 'hvac', group: 'energy', icon: 'air-conditioner', title: 'Klima verimliliği', value: '—', detail: 'Menfez sensöründen veri gelmedi.', pending: true });
   } else if (!s) {
-    out.push({ id: 'hvac', group: 'energy', icon: 'air-conditioner', title: 'Klima verimliliği', value: 'Kapalı', detail: 'Klima şu an çalışmıyor (menfez ile sınıf sıcaklığı arasında belirgin fark yok).' });
+    const ductNow = valueAt(duct, i.now, 3 * MIN);
+    const roomNow = valueAt(room, i.now, 3 * MIN);
+    if (ductNow === undefined || roomNow === undefined) {
+      out.push({
+        id: 'hvac',
+        group: 'energy',
+        icon: 'air-conditioner',
+        title: 'Klima verimliliği',
+        value: '—',
+        detail: `${ductNow === undefined ? 'Menfez' : 'Sınıf'} sıcaklığı son 3 dakikadır gelmiyor; klimanın durumu bilinmiyor.`,
+        pending: true,
+      });
+    } else {
+      const d = ductNow - roomNow;
+      out.push({
+        id: 'hvac',
+        group: 'energy',
+        icon: 'air-conditioner',
+        title: 'Klima verimliliği',
+        value: 'Kapalı',
+        detail: `Menfez ${fmt(ductNow, 1)} °C, sınıf ${fmt(roomNow, 1)} °C (fark ${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d), 1)} °C). Klimanın çalışıyor sayılması için menfez sınıftan en az ${fmt(HVAC_DELTA)} °C sıcak ya da soğuk olmalı.`,
+      });
+    }
   } else {
     const verb = s.mode === 'heating' ? 'ısıtıyor' : 'soğutuyor';
     const change = `${s.roomChange > 0 ? '+' : ''}${fmt(s.roomChange, 1)} °C`;

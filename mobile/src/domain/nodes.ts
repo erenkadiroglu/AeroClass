@@ -183,8 +183,13 @@ export function nodeSummaries(
 /** Tavan klimasının çalışma durumu: menfez (kanal) ile sınıf sıcaklığı arasındaki farktan çıkarılır. */
 export type HvacMode = 'heating' | 'cooling' | 'idle';
 
-/** Menfez sınıftan bu kadar sıcak/soğuksa klima ısıtıyor/soğutuyor sayılır (°C). */
-export const HVAC_DELTA = 4;
+/**
+ * Menfez sınıftan bu kadar sıcak/soğuksa klima ısıtıyor/soğutuyor sayılır (°C). Klima kapalıyken fark 2–2,5 °C'ye
+ * çıkabilir (iki DS18B20'nin ±0,5 °C hatası + tavanda toplanan sıcak hava); çalışırken üflenen hava ısıtmada
+ * 10–20 °C, soğutmada 8–12 °C farklıdır ve inverter kısıldığında bile genelde 3 °C'nin üstünde kalır.
+ * Kayıt servisinde aynı değer: `vision/aeroclass_vision/reports.py → HVAC_DELTA`.
+ */
+export const HVAC_DELTA = 3;
 
 export function hvacMode(ductTemp: number | undefined, roomTemp: number | undefined): HvacMode | undefined {
   if (!finite(ductTemp) || !finite(roomTemp)) return undefined;

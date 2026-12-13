@@ -8,7 +8,7 @@ import { Segmented } from '@/components/Segmented';
 import { StatusTag } from '@/components/StatusTag';
 import { Txt } from '@/components/Txt';
 import { formatValue, metricGuides, METRICS } from '@/domain/metrics';
-import { nodeLabel, compareNodes, HVAC_TEXT, hvacMode, roomReference } from '@/domain/nodes';
+import { nodeLabel, compareNodes, HVAC_DELTA, HVAC_TEXT, hvacMode, roomReference } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT } from '@/domain/occupancy';
 import type { MetricKey, SensorMetricKey } from '@/domain/types';
 import { useOccupancy } from '@/hooks/useOccupancy';
@@ -110,7 +110,7 @@ export default function MetricDetail() {
       {guides.length === 0 ? (
         <Txt tone="dim">
           Bu ölçüm için iyi/kötü eşiği yok. Menfez sıcaklığı sınıfın ısısıyla karşılaştırılarak klimanın çalışma durumu
-          çıkarılır: menfez sınıftan en az 4 °C sıcaksa ısıtıyor, 4 °C soğuksa soğutuyor sayılır.
+          çıkarılır: menfez sınıftan en az {HVAC_DELTA} °C sıcaksa ısıtıyor, {HVAC_DELTA} °C soğuksa soğutuyor sayılır.
           {hvac ? ` Şu an: ${HVAC_TEXT[hvac]}.` : ''}
         </Txt>
       ) : null}

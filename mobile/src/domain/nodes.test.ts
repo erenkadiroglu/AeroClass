@@ -140,6 +140,9 @@ describe('klima durumu', () => {
     assert.equal(hvacMode(36, 22), 'heating');
     assert.equal(hvacMode(15, 24), 'cooling');
     assert.equal(hvacMode(23, 22), 'idle');
+    assert.equal(hvacMode(25, 22), 'heating');
+    assert.equal(hvacMode(24.5, 22), 'idle');
+    assert.equal(hvacMode(19, 22), 'cooling');
     assert.equal(hvacMode(undefined, 22), undefined);
   });
 });

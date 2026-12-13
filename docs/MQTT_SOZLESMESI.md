@@ -103,7 +103,7 @@ Uygulama ve panel her düğümün son mesajını ayrı tutar ve **son 30 saniyed
 
 Ölçüm ekranlarında her düğümün değeri ayrıca görülür (Grafikler › **Düğümler**).
 
-**Klima durumu:** menfez − sınıf (ısı, yoksa sıcaklık) farkı ≥ 4 °C ise *ısıtıyor*, ≤ −4 °C ise *soğutuyor*, arada
+**Klima durumu:** menfez − sınıf (ısı, yoksa sıcaklık) farkı ≥ 3 °C ise *ısıtıyor*, ≤ −3 °C ise *soğutuyor*, arada
 *kapalı* kabul edilir.
 
 ## `durum` ve `saglik`

@@ -171,7 +171,7 @@ describe('enerji (#6, #7, #8)', () => {
   });
 
   it('klima 20 dk ısıtıyor ama sınıf ısınmıyorsa etkisiz', () => {
-    const duct = gen(30, (m) => (m < 10 ? 21 : 38), 30 * SEC);
+    const duct = gen(30, (m) => (m < 10 ? 20 : 38), 30 * SEC);
     const room = gen(30, () => 19, 30 * SEC);
     const s = hvacSession(duct, room, T0 + 30 * MIN)!;
     assert.equal(s.mode, 'heating');

@@ -33,7 +33,7 @@ TH = Thresholds()
 SEVERITY_RANK = {"good": 0, "warning": 1, "serious": 2, "critical": 3}
 
 # Klima: menfez sınıftan bu kadar sıcak/soğuksa çalışıyor sayılır (°C) — `nodes.ts → HVAC_DELTA`
-HVAC_DELTA = 4.0
+HVAC_DELTA = 3.0
 # Enerji varsayımları — `insights/energy.ts`
 HVAC_KW = 2.5
 LIGHTS_KW = 0.4

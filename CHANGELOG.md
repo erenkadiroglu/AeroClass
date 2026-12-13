@@ -2,6 +2,17 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.8.1] — 2026-12-13
+
+### Değişti
+
+- **Klima algılama eşiği 4 °C'den 3 °C'ye indi** (uygulama, web ve kayıt servisi 1.5.1). Menfez sınıftan en az
+  3 °C sıcaksa klima "ısıtıyor", 3 °C soğuksa "soğutuyor" sayılır. Canlıda klima çalışırken "Kapalı" görünüyordu;
+  3 °C, kapalı klimadaki sensör payının (±0,5 °C × 2, tavanda toplanan sıcak hava) üstünde, kısılmış inverter
+  klimanın farkının altında kalır.
+- **Klima verimliliği kartı** artık menfez ve sınıf sıcaklığını ve aradaki farkı yazar; sıcaklıklardan biri son
+  3 dakikadır gelmiyorsa "Kapalı" yerine "veri bekleniyor" gösterir.
+
 ## [1.8.0] — 2026-12-13
 
 Analiz ve Raporlar ekranlarının yeni görünümü (mobil ve web birlikte). Ortak tasarım dili: az renk, çizgi yerine
