@@ -20,6 +20,10 @@ export default defineConfig({
   tsconfig: './tsconfig.json',
   resolve: {
     alias: [
+      // Paylaşılan kod (ör. `hooks/useSeries`) ayarları `@/store/settings`'ten okur. Web'de bu, mobilin
+      // AsyncStorage'lı deposu değil web'in kendi deposudur; böylece eşikler web Ayarlar'ından gelir ve
+      // derleme mobilin paketlerine (node_modules) ihtiyaç duymaz.
+      { find: /^@\/store\/settings$/, replacement: `${webSrc}/store/settings.ts` },
       { find: /^@\//, replacement: `${appSrc}/` },
       { find: /^~\//, replacement: `${webSrc}/` },
     ],
