@@ -2,6 +2,37 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.7.0] — 2026-12-13
+
+Toplanan verilerin işlenmesi: anlık analizler, veritabanı ve raporlar. Yeni özellikler hem mobil uygulamada hem web
+panelinde vardır (ortak `mobile/src/domain` katmanı).
+
+### Eklendi
+
+- **Analiz sekmesi** (mobil alt menü, web kenar çubuğu). "Anlık analiz" bölümü ölçümlerden şunları hesaplar:
+  - _Tahmin:_ CO₂'nin uyarı/kritik eşiğe kaç dakikada ulaşacağı (son 10 dk'nın eğimi), sıcaklığın hedef aralığa
+    varış süresi, mevcut kalabalıkla CO₂'nin nereye gideceği. CO₂ 20 dk içinde eşiğe varacaksa yeni bir öneri
+    çıkar ("CO₂ yakında eşiği aşacak").
+  - _Havalandırma ve enerji:_ pencere açılınca CO₂'nin ne kadar ve ne hızla düştüğü, hava değişim hızı (ACH,
+    iz gazı azalma yöntemi; hedef ≥ 5/sa), boş sınıfta çalışan klima/yanan ışık ve pencere açıkken klima (dk ve
+    yaklaşık kWh), klima verimliliği (menfez–oda farkı ve odanın ısınma hızı), gün ışığı önerisi.
+  - _Doluluk:_ kişi başı CO₂ artışı (pencere kapalıyken ölçülen, modelle karşılaştırılır).
+  - _Veri kalitesi:_ anomali tespiti (ani sıçrama / kalıcı kayma), Sol↔Sağ ve Orta↔Sağ düğüm karşılaştırması
+    (sabit fark varsa kalibrasyon uyarısı), düğüm güvenilirliği (kesinti sayısı, en uzun kesinti, sinyal gücü).
+  - _Skor:_ ortam skorunun ölçüm başına kırılımı (puanı en çok ne düşürüyor) ve son 24 saatin skor grafiği.
+  - _Önerilerin sonucu:_ her önerinin uygulanıp uygulanmadığı ve işe yarayıp yaramadığı (ör. "pencere açıldı,
+    CO₂ 10 dk'da %28 düştü").
+- **Kayıt servisi ve veritabanı** (kişi sayım servisi 1.5.0): sınıf bilgisayarında ölçümler ve kişi sayısı
+  dakikalık olarak SQLite'a yazılır (`vision/data/aeroclass.db`, görüntü yok). Servis kamera servisiyle birlikte
+  başlar; ayrıca `python -m aeroclass_vision.recorder` ile tek başına çalışır, `rapor` ve `csv` komutları vardır.
+- **Raporlar** (Analiz › Raporlar): günlük karne (A–F not, skor, öne çıkanlar), ders başı/sonu tespiti ve ders
+  raporu, eşik ihlali günlüğü, son 7 gün, haftalık doluluk çizelgesi (hafta günü × saat). Kayıt servisi raporları
+  `report/day`, `report/lessons`, `report/week` başlıklarına retained yayımlar; durumu `status/recorder`'dadır.
+  Simülasyon kipinde ekranda "örnek rapor" gösterilir.
+- **Rapor paylaşma:** mobilde karne ve ders raporu paylaşma menüsüyle (WhatsApp, e-posta…) metin olarak gönderilir;
+  webde panoya kopyalanır, `.txt` indirilir ya da yazdırılır ("PDF olarak kaydet"). Web adresi
+  `#/analiz/raporlar` doğrudan Raporlar'ı açar.
+
 ## [1.6.0] — 2026-12-13
 
 ### Değişti

@@ -11,3 +11,10 @@ models/
 samples/
 # Broker CA sertifikası (dağıtıma özel; gizli değildir ama depoya gerek yok)
 certs/
+
+# Kayıt servisinin veritabanı (ölçümler; depoya eklenmez)
+data/
+*.db
+*.db-wal
+*.db-shm
+olcumler*.csv

@@ -31,6 +31,10 @@ export default function TabsLayout() {
         options={{ title: 'Grafikler', tabBarIcon: ({ color }) => <Icon name="chart-line" color={color} size={24} /> }}
       />
       <Tabs.Screen
+        name="analysis"
+        options={{ title: 'Analiz', tabBarIcon: ({ color }) => <Icon name="chart-box-outline" color={color} size={24} /> }}
+      />
+      <Tabs.Screen
         name="flow"
         options={{ title: 'Akış', tabBarIcon: ({ color }) => <Icon name="transit-connection-variant" color={color} size={24} /> }}
       />

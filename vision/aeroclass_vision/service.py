@@ -220,6 +220,22 @@ def start_preview(cfg: Config, source: FrameSource, box: SnapshotBox) -> tuple[P
     return server, info
 
 
+def start_recorder(cfg: Config):
+    """Kayıt ve rapor servisi (SQLite). `.env` içinde RECORD_DB=0 ise kapalı. Hata olursa sayım etkilenmez."""
+    from .recorder import RecorderService, record_db_path
+
+    path = record_db_path()
+    if not cfg.mqtt_enabled or path == "0":
+        return None
+    try:
+        svc = RecorderService(cfg, path).start()
+    except Exception as e:  # veritabanı açılamadı (izin, disk) — sayım sürmeli
+        log.error("Kayıt servisi başlatılamadı (%s); kişi sayımı etkilenmez.", e)
+        return None
+    log.info("Kayıt servisi: ölçümler %s dosyasına yazılıyor, raporlar 5 dk'da bir yayımlanıyor", path)
+    return svc
+
+
 def run(cfg: Config, stop: threading.Event | None = None, detector: PersonDetector | None = None) -> None:
     stop = stop or threading.Event()
     detector = detector or PersonDetector(cfg.model, cfg.imgsz, cfg.confidence, cfg.device)
@@ -228,6 +244,7 @@ def run(cfg: Config, stop: threading.Event | None = None, detector: PersonDetect
     box = SnapshotBox()
     server, info = start_preview(cfg, source, box)
     link = MqttLink(cfg, preview=info).start() if cfg.mqtt_enabled else None
+    recorder = start_recorder(cfg)
 
     log.info(
         "Kaynak: %s | model %s | hedef %.1f kare/sn | %.1f sn medyan | ROI: %s",
@@ -272,6 +289,8 @@ def run(cfg: Config, stop: threading.Event | None = None, detector: PersonDetect
         stop.set()
         if server:
             server.stop()
+        if recorder:
+            recorder.close()
         source.stop()
         if link:
             link.close()

@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 
 import type { Evaluation } from '@/domain/evaluate';
+import { emptyAux, updateLinkStats, type AdviceSpan, type AuxKey, type AuxSeries, type NodeLinkStats } from '@/domain/insights';
 import { SENSOR_METRICS } from '@/domain/metrics';
+import type { Reports } from '@/domain/reports';
 import type {
   Channel,
   ConnectionState,
@@ -87,6 +89,16 @@ export interface LiveState {
   nodes: Partial<Record<NodeId, NodeStatus>>;
   history: Record<MetricKey, Point[]>;
   minutely: Record<MetricKey, Point[]>;
+  /** Ölçüm dışı seriler (açık pencere sayısı, ortam skoru): ham, son 30 dk */
+  aux: AuxSeries;
+  /** Aynı serilerin dakikalık ortalamaları, son 24 sa */
+  auxMinutely: AuxSeries;
+  /** Düğüm bağlantı istatistikleri (kesinti, sinyal gücü) */
+  linkStats: Record<string, NodeLinkStats>;
+  /** Önerilerin başlangıç/bitiş zamanları (önerinin sonucu izlenir) */
+  adviceSpans: AdviceSpan[];
+  /** Kayıt servisinin son raporları (retained) ve servis durumu */
+  reports: Reports;
   evaluation?: Evaluation;
   messages: FlowMessage[];
   stats: Record<Channel, ChannelStats>;
@@ -102,7 +114,11 @@ export interface LiveState {
   setNode: (id: NodeId, s: NodeStatus) => void;
   setEvaluation: (e: Evaluation) => void;
   appendMinutely: (key: MetricKey, p: Point) => void;
-  restoreMinutely: (m: Record<MetricKey, Point[]>) => void;
+  restoreMinutely: (m: Record<MetricKey, Point[]>, aux?: Partial<AuxSeries>) => void;
+  appendAux: (key: AuxKey, p: Point) => void;
+  appendAuxMinutely: (key: AuxKey, p: Point) => void;
+  setAdviceSpans: (spans: AdviceSpan[]) => void;
+  setReport: <K extends keyof Reports>(key: K, value: Reports[K]) => void;
   addAlert: (a: AlertEntry) => void;
   markAlertsRead: () => void;
   clearAlerts: () => void;
@@ -131,6 +147,11 @@ export const useLive = create<LiveState>()((set) => ({
   nodeHistory: {},
   history: emptyHistory(),
   minutely: emptyHistory(),
+  aux: emptyAux(),
+  auxMinutely: emptyAux(),
+  linkStats: {},
+  adviceSpans: [],
+  reports: {},
   messages: [],
   stats: emptyStats(),
   alerts: [],
@@ -181,7 +202,11 @@ export const useLive = create<LiveState>()((set) => ({
         const v = metricValue(t, k);
         if (v !== undefined && Number.isFinite(v)) h[k] = pushPoint(prev[k] ?? [], { t: t.ts, v }, RAW_WINDOW_MS);
       });
-      return { sensors: { ...s.sensors, [node]: { telemetry: t, receivedAt } }, nodeHistory: { ...s.nodeHistory, [node]: h } };
+      return {
+        sensors: { ...s.sensors, [node]: { telemetry: t, receivedAt } },
+        nodeHistory: { ...s.nodeHistory, [node]: h },
+        linkStats: { ...s.linkStats, [node]: updateLinkStats(s.linkStats[node], receivedAt, t.rssi) },
+      };
     }),
 
   setOccupancy: (o) =>
@@ -195,7 +220,12 @@ export const useLive = create<LiveState>()((set) => ({
 
   appendMinutely: (key, p) =>
     set((s) => ({ minutely: { ...s.minutely, [key]: pushPoint(s.minutely[key], p, AGG_WINDOW_MS) } })),
-  restoreMinutely: (m) => set({ minutely: { ...emptyHistory(), ...m } }),
+  restoreMinutely: (m, aux) => set({ minutely: { ...emptyHistory(), ...m }, auxMinutely: { ...emptyAux(), ...aux } }),
+  appendAux: (key, p) => set((s) => ({ aux: { ...s.aux, [key]: pushPoint(s.aux[key], p, RAW_WINDOW_MS) } })),
+  appendAuxMinutely: (key, p) =>
+    set((s) => ({ auxMinutely: { ...s.auxMinutely, [key]: pushPoint(s.auxMinutely[key], p, AGG_WINDOW_MS) } })),
+  setAdviceSpans: (adviceSpans) => set({ adviceSpans }),
+  setReport: (key, value) => set((s) => ({ reports: { ...s.reports, [key]: value } })),
 
   addAlert: (a) => set((s) => ({ alerts: [a, ...s.alerts].slice(0, MAX_ALERTS) })),
   markAlertsRead: () => set((s) => ({ alerts: s.alerts.map((a) => (a.read ? a : { ...a, read: true })) })),
@@ -211,6 +241,11 @@ export const useLive = create<LiveState>()((set) => ({
       nodes: {},
       history: emptyHistory(),
       minutely: emptyHistory(),
+      aux: emptyAux(),
+      auxMinutely: emptyAux(),
+      linkStats: {},
+      adviceSpans: [],
+      reports: {},
       evaluation: undefined,
       messages: [],
       stats: emptyStats(),

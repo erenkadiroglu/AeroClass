@@ -20,6 +20,12 @@ export const topics = (prefix: string, roomId: string) => {
     /** Servisin retained durumu (LWT ile kopunca `{"online":false}`) */
     visionStatus: `${base}/status/vision`,
     visionCommand: `${base}/cmd/vision`,
+    /** Kayıt servisinin retained raporları (`reports.ts`) */
+    reports: `${base}/report/+`,
+    reportDay: `${base}/report/day`,
+    reportLessons: `${base}/report/lessons`,
+    reportWeek: `${base}/report/week`,
+    recorderStatus: `${base}/status/recorder`,
   };
 };
 

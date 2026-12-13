@@ -70,6 +70,32 @@ aeroclass/sinif-101/cmd/vision      {"v":1,"paused":true}      (retained; uygula
   yok ya da sayım duraklatıldı. Düğüm paketindeki sınıf PC'si programı (`aeroclass_pc.py`) aynı başlığa yazıyorsa
   servis geri çekilir ve günlüğe bir uyarı yazar. Ayrıntı: [MQTT sözleşmesi](../docs/MQTT_SOZLESMESI.md).
 
+## Veritabanı ve raporlar (kayıt servisi)
+
+Kişi sayım servisi çalışırken **kayıt servisi** de kendiliğinden başlar. Düğümlerin ölçümlerini ve kişi sayısını
+dinler, dakikalık ortalamaları `data/aeroclass.db` (SQLite) dosyasına yazar ve raporları yayımlar:
+
+```text
+aeroclass/sinif-101/report/day       günlük karne (A–F), ölçüm özetleri, ihlaller, öne çıkanlar   (retained, 5 dk'da bir)
+aeroclass/sinif-101/report/lessons   bugünün dersleri (başı/sonu otomatik bulunur)               (retained)
+aeroclass/sinif-101/report/week      son 7 gün + doluluk çizelgesi                              (retained)
+aeroclass/sinif-101/status/recorder  {"online":true,"minutes":…}                                 (retained; LWT)
+```
+
+Veritabanında **görüntü yoktur**, yalnızca sayılar vardır. Ham mesajlar 14 gün, dakikalık veriler süresiz tutulur.
+Kayıt servisi hata verirse kişi sayımı etkilenmez (yalnızca günlüğe yazılır).
+
+Kamerasız da çalıştırılabilir, ve rapor/CSV komut satırından alınabilir:
+
+```bash
+python -m aeroclass_vision.recorder                       # yalnızca kayıt servisi
+python -m aeroclass_vision.recorder rapor                 # bugünün karnesi (terminale)
+python -m aeroclass_vision.recorder rapor --tarih 2026-12-11
+python -m aeroclass_vision.recorder csv --gun 7 --cikti olcumler.csv   # Excel'de açılır
+```
+
+`RECORD_DB` ayarı dosyanın yerini belirler; `RECORD_DB=0` kaydı kapatır.
+
 ## Uygulamada canlı görüntü
 
 Servis, çalıştığı bilgisayarda küçük bir görüntü sunucusu açar (`PREVIEW_PORT`, varsayılan 8090). Uygulamada
@@ -125,6 +151,7 @@ Tüm ayarlar `.env.example` içinde açıklanmıştır. En önemlileri:
 | `PREVIEW_PORT` | `8090` | Uygulamadaki canlı görüntü; `0` = kapalı |
 | `ROI` | boş | `tools.roi_picker` ile çizin |
 | `SENSOR_ROOT` | `aeroforge/aeroclass/d101` | Düğümlere sınıf durumu (`<kök>/sinif/doluluk`); `0` = kapalı |
+| `RECORD_DB` | `data/aeroclass.db` | Kayıt servisinin veritabanı; `0` = kayıt kapalı |
 
 ## Geliştirme
 

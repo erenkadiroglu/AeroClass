@@ -41,6 +41,14 @@ projeksiyon için panel). İkisi aynı veri sözleşmesini, aynı değerlendirme
 - **Veri akışı ekranı** — sensörden uygulamaya giden her MQTT mesajı şemada canlı olarak akar; ham mesajlar,
   mesaj hızı ve şemaya uymayan paketler görülebilir.
 - **Grafikler** — 5 dakika, 30 dakika ve 24 saatlik görünüm, eşik çizgileri, dokunarak değer okuma.
+- **Analiz** — ölçümlerden hesaplanan çıkarımlar: CO₂'nin eşiğe ne zaman ulaşacağı, sıcaklığın hedefe varış
+  süresi, kalabalığa göre CO₂ tahmini, havalandırma etkinliği ve hava değişim hızı (ACH), kişi başı CO₂, enerji
+  israfı (boş sınıfta klima/ışık), klima verimliliği, gün ışığı önerisi, anomali tespiti, Sol↔Sağ düğüm
+  karşılaştırması, düğüm güvenilirliği, skorun kırılımı ve önerilerin sonucu (uygulandı mı, işe yaradı mı).
+- **Veritabanı ve raporlar** — sınıf bilgisayarındaki kayıt servisi tüm ölçümleri dakikalık olarak SQLite'a yazar;
+  günlük karne (A–F not), ders başı/sonu tespiti ve ders raporu, eşik ihlali günlüğü, son 7 gün ve doluluk
+  çizelgesi üretir. Raporlar uygulamada **Analiz › Raporlar**'da görünür; mesajla paylaşılabilir, webden metin
+  olarak indirilebilir ya da yazdırılabilir (PDF). Veritabanı ayrıca CSV olarak dışa aktarılabilir.
 - **Pencereye göre öneriler** — havasız sınıfta pencere açıksa "açık tutun", havalandırma bitip sınıf soğumaya
   başlayınca "pencereyi kapatın", boş sınıfta pencere açık kalmışsa hatırlatma.
 - **Kişi sayımı** — Tapo C200 kameranın görüntüsü bilgisayarda YOLO ile işlenir; sayı anında güncellenir. Kamera
@@ -60,6 +68,8 @@ flowchart LR
   C[Tapo C200] -->|RTSP, yerel ağ| V[Kişi sayımı<br/>YOLO11]
   E -- MQTT --> B[(Broker<br/>EMQX Cloud)]
   V -- yalnızca sayı --> B
+  B -- ölçümler --> R[Kayıt servisi<br/>SQLite]
+  R -- raporlar --> B
   B -- MQTT / WebSocket --> A[Mobil<br/>Android]
   B -- MQTT / WebSocket --> W[Web<br/>paneli]
   A -- sayımı duraklat --> B
@@ -78,7 +88,7 @@ Bileşenler yalnızca [MQTT veri sözleşmesi](docs/MQTT_SOZLESMESI.md) üzerind
 | [`mobile/`](mobile) | Mobil uygulama — React Native, Expo, TypeScript |
 | [`web/`](web) | Web paneli (öğretmen bilgisayarı, projeksiyon) — React, Vite; `mobile/src` katmanlarını paylaşır |
 | [`firmware/esp32-sensor-node/`](firmware/esp32-sensor-node) | İlk tek düğümlü ESP32 tasarımı (artık kullanılmıyor; bkz. not) |
-| [`vision/`](vision) | Kişi sayım servisi — Python, YOLO, OpenCV |
+| [`vision/`](vision) | Kişi sayım ve kayıt servisi — Python, YOLO, OpenCV, SQLite |
 | [`infra/mosquitto/`](infra/mosquitto) | Yerel MQTT broker (Docker; yalnızca geliştirme denemeleri için) |
 | [`docs/`](docs) | Plan, mimari, donanım, kurulum, sunum ve test dokümanları |
 

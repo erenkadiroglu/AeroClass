@@ -49,7 +49,12 @@ export function telemetrySensors(node: string, payload: string): string[] {
   return nodeDef(node)?.sensors ?? [];
 }
 
-export type FlowRoute = { fw: { node: string; kind: FwKind } } | { vision: 'occupancy' | 'status' | 'command' };
+export type FlowRoute =
+  | { fw: { node: string; kind: FwKind } }
+  | { vision: 'occupancy' | 'status' | 'command' }
+  | { recorder: 'day' | 'lessons' | 'week' | 'status' };
+
+const RECORDER_TEXT = { day: 'günlük karne', lessons: 'ders raporları', week: 'haftalık rapor', status: 'servis durumu' } as const;
 
 export function describeMessage(route: FlowRoute, payload: string): FlowLabel {
   if ('fw' in route) {
@@ -57,6 +62,13 @@ export function describeMessage(route: FlowRoute, payload: string): FlowLabel {
     const title = `${nodeLabel(node)} düğüm · ${KIND_TEXT[kind]}`;
     if (kind === 'telemetri') return { title, detail: telemetrySensors(node, payload).join(' · ') || undefined };
     return { title };
+  }
+  if ('recorder' in route) {
+    const title = `Kayıt servisi · ${RECORDER_TEXT[route.recorder]}`;
+    if (route.recorder !== 'day') return { title };
+    const d = parseObject(payload);
+    const letter = (d?.grade as { letter?: unknown } | undefined)?.letter;
+    return { title, detail: typeof letter === 'string' && letter !== '—' ? `Ortam notu ${letter}` : undefined };
   }
   switch (route.vision) {
     case 'occupancy': {

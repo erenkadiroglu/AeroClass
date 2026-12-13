@@ -7,6 +7,7 @@ import { ConnectionBadge } from '~/components/ui';
 import { refreshEvaluation, startRuntime, stopRuntime } from '~/services/runtime';
 import { useSettings } from '~/store/settings';
 import { Alerts } from '~/views/Alerts';
+import { Analysis } from '~/views/Analysis';
 import { Camera } from '~/views/Camera';
 import { Classroom } from '~/views/Classroom';
 import { Dashboard } from '~/views/Dashboard';
@@ -19,6 +20,7 @@ const ROUTES = [
   { path: 'panel', label: 'Panel', icon: 'view-dashboard-outline' },
   { path: 'kamera', label: 'Kişi sayımı', icon: 'cctv' },
   { path: 'grafikler', label: 'Grafikler', icon: 'chart-line' },
+  { path: 'analiz', label: 'Analiz', icon: 'chart-box-outline' },
   { path: 'akis', label: 'Veri akışı', icon: 'transit-connection-variant' },
   { path: 'uyarilar', label: 'Uyarılar', icon: 'bell-outline' },
   { path: 'ayarlar', label: 'Ayarlar', icon: 'cog-outline' },
@@ -93,6 +95,9 @@ export function App() {
       <Camera />
     ) : path === 'grafikler' ? (
       <Trends />
+    ) : path === 'analiz' ? (
+      // `#/analiz/raporlar` doğrudan Raporlar sekmesini açar
+      <Analysis key={param ?? ''} initial={param === 'raporlar' ? 'reports' : 'live'} />
     ) : path === 'olcum' ? (
       <MetricDetail metricKey={param} />
     ) : path === 'akis' ? (

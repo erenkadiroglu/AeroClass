@@ -38,8 +38,11 @@ Konu adında Türkçe karakter yoktur (`sag-01`). Uygulama `sag`, `SAĞ`, `aeroc
 | `aeroclass/sinif-101/status/vision` | Kişi sayım servisi (LWT) | **Evet** | Bağlanınca / kopunca | Kamera ve servis durumu |
 | `aeroclass/sinif-101/cmd/vision` | Mobil uygulama / web paneli | **Evet** | Kullanıcı değiştirdikçe | Sayımı duraklat / sürdür |
 | `<kök>/sinif/doluluk` | Kişi sayım servisi **ya da** sınıf PC'si (`aeroclass_pc.py`) | **Evet** | Durum değişince + dakikada bir | Kullanılmaz (düğümler okur) |
+| `aeroclass/sinif-101/report/day` · `lessons` · `week` | Kayıt servisi | **Evet** | 5 dk'da bir + ders bitince | **Analiz › Raporlar** |
+| `aeroclass/sinif-101/status/recorder` | Kayıt servisi (LWT) | **Evet** | Rapor yayımlandıkça / kopunca | Kayıt servisi durumu |
 
-Uygulama `<kök>/#` ile kişi sayımının iki başlığına abone olur. Kökün altındaki diğer başlıklar (sınıf
+Uygulama `<kök>/#` ile düğümlere, ayrıca kişi sayımının iki başlığına ve kayıt servisinin `report/+` ve
+`status/recorder` başlıklarına abone olur. Kökün altındaki diğer başlıklar (sınıf
 bilgisayarının yayımladığı `sinif/…`, `kamera-01/…`, `pc-01/durum` ve `…/komut`) yok sayılır.
 
 Kök, sınıf kimliği ve önek **Ayarlar › EMQX Cloud bağlantısı** bölümünden değiştirilebilir (mobil ve web aynı).
@@ -253,6 +256,36 @@ panelindeki **Kişi sayımı** sayfasından / panel kartından gönderilir. Sın
 - Biçimi hatalı komut yok sayılır; servis olduğu gibi devam eder.
 - Duraklatılmışken kamera bağlantısı açık kalır (sürdürülünce beklemeden başlasın diye), ama kareler işlenmez ve hiçbir
   yere gönderilmez.
+
+## `report/…` ve `status/recorder` (kayıt servisi)
+
+Kayıt servisi kişi sayım servisiyle birlikte sınıf bilgisayarında çalışır (`vision/aeroclass_vision/recorder.py`).
+Düğümlerin telemetrisini ve kişi sayısını dinler, **dakikalık ortalamaları SQLite veritabanına** yazar
+(`vision/data/aeroclass.db`; görüntü değil, yalnızca sayılar) ve raporları bu veritabanından hesaplayıp retained
+yayımlar. Dakikalık birleştirme uygulamadaki ile aynıdır (CO₂ ve gürültü en yüksek düğüm, diğerleri ortalama).
+Tüm zamanlar **epoch ms**'dir.
+
+| Başlık | İçerik |
+| --- | --- |
+| `report/day` | Bugünün karnesi: `minutes`, `metrics` (her ölçüm için `avg`/`min`/`max`/`in_range_pct`), `occupancy`, `ventilation`, `energy`, `score`, `grade` (`{letter,label}`, A ≥ 85 · B ≥ 70 · C ≥ 55 · D ≥ 40 · F), `lessons` (kısa), `violations`, `highlights` |
+| `report/lessons` | Bugünün dersleri (en çok 10): her biri karnedeki alanlar + `start`, `end`, `duration_min`, `violations`, `highlights`, `ongoing` |
+| `report/week` | Son 7 gün (`days[]`: `date`, `minutes`, `score`, `grade`, `co2_in_range_pct`, `lessons`, `kwh`, `people_max`) ve doluluk çizelgesi (`schedule`: hafta günü × saat ortalama kişi, `busiest`) |
+| `status/recorder` | `{"online":true,"fw":"kayit-1.0","minutes":2850,"since":…,"generated":…}`; LWT `{"online":false}` |
+
+```json
+{ "v": 1, "generated": 1797000000000, "date": "2026-12-11", "day_start": 1796936400000, "minutes": 570,
+  "score": 91.5, "grade": { "letter": "A", "label": "Çok iyi" },
+  "violations": [{ "metric": "co2", "label": "Hava kalitesi (CO₂)", "unit": "ppm", "start": …, "end": …,
+                   "minutes": 29, "peak": 1353, "peak_t": …, "severity": "serious" }],
+  "highlights": ["CO₂ ortalama 875 ppm, en yüksek 1.635 ppm; eşik altında geçen süre %66.", "…"] }
+```
+
+- **Ders tespiti:** en az 3 kişinin 15 dakikadan uzun bulunduğu aralık (5 dakikaya kadar boşluklar birleştirilir).
+  Kamera yoksa düğümlerin ses etkinliği (`ders`/`hareketli`) kullanılır.
+- **Eşik ihlali:** en az 2 dakika süren aşım. Işık yalnızca sınıfta biri varken değerlendirilir.
+- Rapor 5 dakikada bir, ders bitince ve servis kapanırken yeniden yayımlanır. Gün boyunca kayıt yoksa `report/day`
+  yalnızca `date`, `day_start` ve `minutes: 0` içerir.
+- Uygulama alanları esnek okur: bilinmeyen alan yok sayılır, bozuk alan raporun geri kalanını bozmaz.
 
 ## Elle deneme
 

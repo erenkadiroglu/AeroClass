@@ -22,6 +22,10 @@ export interface Evaluation {
   headline: string;
   metric: Partial<Record<MetricKey, Severity>>;
   advice: Advice[];
+  /** Skorun bileşenleri (skor kırılımı); veri yoksa boş */
+  parts: ScorePart[];
+  /** Ciddi/kritik bir öneri yüzünden skora konan üst sınır (yoksa tanımsız) */
+  cap?: number;
 }
 
 export interface EvaluationInput {
@@ -35,6 +39,8 @@ export interface EvaluationInput {
   staleAfterMs?: number;
   /** Sensör düğümleri (Sol, Orta, Sağ): kopan düğüm ayrıca bildirilir */
   nodes?: NodeSummary[];
+  /** CO₂ eğiliminden tahmin (bkz. `insights/forecast.ts`): uyarı eşiğine kalan süre, dk */
+  co2MinutesToWarn?: number;
 }
 
 /** DHT11 ile DS18B20 arasında bu kadar fark varsa sensörlerden biri yanlış ölçüyor olabilir (°C). */
@@ -55,21 +61,41 @@ export function openWindowsText(windows: boolean[] | undefined): string {
   return `Pencere ${open.join(', ')} açık`;
 }
 
+/** Ortam skorunun bir bileşeni: alt puanı ve toplam skordan götürdüğü puan. */
+export interface ScorePart {
+  key: 'co2' | 'noise' | 'temp' | 'hum' | 'lux';
+  label: string;
+  /** Ağırlık (ölçülemeyen bileşenler çıkarılınca kalanlar yeniden ölçeklenir) */
+  weight: number;
+  /** Bu ölçümün kendi puanı, 0–100 */
+  sub: number;
+  /** Toplam skordan götürdüğü puan */
+  loss: number;
+}
+
+/**
+ * Ağırlıklı ortam (konfor) skorunun bileşenleri. Toplam skor = 100 − kayıpların toplamı.
+ * Boş sınıfta aydınlık skora katılmaz; arızalı ya da henüz ölçülmemiş sensörler de katılmaz.
+ */
+export function scoreBreakdown(t: Telemetry, th: Thresholds, people?: number): ScorePart[] {
+  const parts: Omit<ScorePart, 'loss'>[] = [];
+  if (!t.warmup) parts.push({ key: 'co2', label: 'Hava kalitesi', weight: 0.35, sub: lerpScore(t.co2, 600, th.co2Critical + 500) });
+  parts.push({ key: 'noise', label: 'Gürültü', weight: 0.2, sub: lerpScore(t.noise, th.noiseWarn - 10, th.noiseCritical + 10) });
+  const tempOff = t.temp > th.tempMax ? t.temp - th.tempMax : t.temp < th.tempMin ? th.tempMin - t.temp : 0;
+  parts.push({ key: 'temp', label: 'Sıcaklık', weight: 0.2, sub: clamp(100 - tempOff * 15) });
+  const humOff = t.hum > th.humMax ? t.hum - th.humMax : t.hum < th.humMin ? th.humMin - t.hum : 0;
+  parts.push({ key: 'hum', label: 'Nem', weight: 0.1, sub: clamp(100 - humOff * 3) });
+  if (people !== 0) parts.push({ key: 'lux', label: 'Aydınlık', weight: 0.15, sub: clamp((t.lux / th.luxMin) * 100) });
+  const valid = parts.filter((p) => Number.isFinite(p.sub));
+  const wSum = valid.reduce((s, p) => s + p.weight, 0);
+  return valid.map((p) => ({ ...p, weight: p.weight / wSum, loss: (p.weight * (100 - p.sub)) / wSum }));
+}
+
 /** Ağırlıklı ortam (konfor) skoru. Boş sınıfta aydınlık skora katılmaz. */
 export function comfortScore(t: Telemetry, th: Thresholds, people?: number): number {
-  const parts: [number, number][] = [];
-  if (!t.warmup) parts.push([0.35, lerpScore(t.co2, 600, th.co2Critical + 500)]);
-  parts.push([0.2, lerpScore(t.noise, th.noiseWarn - 10, th.noiseCritical + 10)]);
-  const tempOff = t.temp > th.tempMax ? t.temp - th.tempMax : t.temp < th.tempMin ? th.tempMin - t.temp : 0;
-  parts.push([0.2, clamp(100 - tempOff * 15)]);
-  const humOff = t.hum > th.humMax ? t.hum - th.humMax : t.hum < th.humMin ? th.humMin - t.hum : 0;
-  parts.push([0.1, clamp(100 - humOff * 3)]);
-  if (people !== 0) parts.push([0.15, clamp((t.lux / th.luxMin) * 100)]);
-  // Arızalı ya da henüz ölçülmemiş sensörler skora katılmaz.
-  const valid = parts.filter(([, v]) => Number.isFinite(v));
-  if (!valid.length) return Number.NaN;
-  const wSum = valid.reduce((s, [w]) => s + w, 0);
-  return Math.round(valid.reduce((s, [w, v]) => s + w * v, 0) / wSum);
+  const parts = scoreBreakdown(t, th, people);
+  if (!parts.length) return Number.NaN;
+  return Math.round(100 - parts.reduce((s, p) => s + p.loss, 0));
 }
 
 export function scoreLabel(score: number | null): string {
@@ -136,7 +162,16 @@ export function occupancyAdvice(view: OccupancyView, visionKnown: boolean): Advi
   }
 }
 
-export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, now, staleAfterMs = 30_000, nodes = [] }: EvaluationInput): Evaluation {
+export function evaluate({
+  telemetry: t,
+  occupancy: o,
+  vision,
+  thresholds: th,
+  now,
+  staleAfterMs = 30_000,
+  nodes = [],
+  co2MinutesToWarn,
+}: EvaluationInput): Evaluation {
   const advice: Advice[] = [];
   const metric: Partial<Record<MetricKey, Severity>> = {};
 
@@ -153,6 +188,7 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
       severity: 'warning',
       headline: 'Sensör verisi bekleniyor',
       metric,
+      parts: [],
       advice: [
         {
           id: 'no-data',
@@ -263,12 +299,22 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
         : `CO₂ ${fmt(t.co2)} ppm. Teneffüste ya da şimdi kısa bir havalandırma yapın.`,
     });
   } else if (t.co2 >= th.co2Warn - 200 && occupied) {
+    const eta = co2MinutesToWarn !== undefined ? ` Bu hızla yaklaşık ${fmt(Math.max(1, co2MinutesToWarn))} dk sonra aşılacak.` : '';
     advice.push({
       id: 'co2-rising',
       severity: 'warning',
       icon: 'weather-windy',
       title: 'Havalandırma yakında gerekecek',
-      detail: `CO₂ ${fmt(t.co2)} ppm ve yükseliyor. Uyarı eşiği ${fmt(th.co2Warn)} ppm.`,
+      detail: `CO₂ ${fmt(t.co2)} ppm ve yükseliyor. Uyarı eşiği ${fmt(th.co2Warn)} ppm.${eta}`,
+    });
+  } else if (co2MinutesToWarn !== undefined && co2MinutesToWarn <= 20 && occupied && !t.window) {
+    // Henüz eşiğe uzak ama hızla yükseliyor: sorun çıkmadan önce haber ver.
+    advice.push({
+      id: 'co2-forecast',
+      severity: 'warning',
+      icon: 'chart-timeline-variant',
+      title: `Hava ${fmt(Math.max(1, co2MinutesToWarn))} dk içinde ağırlaşacak`,
+      detail: `CO₂ ${fmt(t.co2)} ppm ve hızla yükseliyor; bu hızla ${fmt(th.co2Warn)} ppm uyarı eşiği yaklaşık ${fmt(Math.max(1, co2MinutesToWarn))} dk sonra aşılır. Teneffüste ya da şimdi kısa bir havalandırma önerilir.`,
     });
   }
 
@@ -439,7 +485,8 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
 
   const overall = advice.reduce<Severity>((s, a) => worst(s, a.severity), 'good');
   // Kritik bir sorun varken ortalama skor "iyi" görünmesin: en kötü duruma göre üst sınır uygulanır.
-  const raw = comfortScore(t, th, people);
+  const parts = scoreBreakdown(t, th, people);
+  const raw = parts.length ? Math.round(100 - parts.reduce((s, p) => s + p.loss, 0)) : Number.NaN;
   const cap = overall === 'critical' ? 45 : overall === 'serious' ? 65 : 100;
   const score = Number.isFinite(raw) ? Math.min(raw, cap) : null;
   const headline = advice[0]?.title ?? 'Ortam ders için uygun';
@@ -454,5 +501,14 @@ export function evaluate({ telemetry: t, occupancy: o, vision, thresholds: th, n
     });
   }
 
-  return { score, scoreLabel: scoreLabel(score), severity: overall, headline, metric, advice };
+  return {
+    score,
+    scoreLabel: scoreLabel(score),
+    severity: overall,
+    headline,
+    metric,
+    advice,
+    parts,
+    cap: score !== null && raw > cap ? cap : undefined,
+  };
 }
