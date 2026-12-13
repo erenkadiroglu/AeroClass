@@ -1,17 +1,26 @@
 name: Android APK
 
 # Uygulama her değiştiğinde APK derlenir; çalışma özetindeki "Artifacts" bölümünden indirilir.
-# Actions sekmesinden "Run workflow" ile elle de çalıştırılabilir.
+# Bir sürüm (release) yayımlanınca APK derlenip o sürüme kendiliğinden eklenir. Actions sekmesinden
+# "Run workflow" ile elle de çalıştırılabilir; "Sürüm etiketi" yazılırsa APK o sürüme eklenir.
 on:
   push:
     branches: [main]
     paths:
       - 'mobile/**'
       - '.github/workflows/android.yml'
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'APK bu sürüme eklensin (ör. v1.6.0). Boş = yalnızca Artifacts.'
+        required: false
+        default: ''
 
 permissions:
-  contents: read
+  # APK'yı sürüme eklemek için yazma izni gerekir.
+  contents: write
 
 jobs:
   apk:
@@ -61,3 +70,12 @@ jobs:
           name: ${{ steps.apk.outputs.name }}
           path: mobile/${{ steps.apk.outputs.name }}
           retention-days: 90
+
+      - name: APK'yı sürüme ekle
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          NAME: ${{ steps.apk.outputs.name }}
+        run: gh release upload "$TAG" "$NAME" --clobber --repo "$GITHUB_REPOSITORY"
+

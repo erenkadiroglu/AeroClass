@@ -135,8 +135,9 @@ Adım adım rehber: [docs/KURULUM.md](docs/KURULUM.md) · Bağlantı şeması: [
 özet sayfasındaki **Artifacts** bölümünden indirilir ve 90 gün saklanır. Actions sekmesinde
 **Android APK → Run workflow** ile elle de başlatılabilir.
 
-Sürüm yayınlamak için **Releases → Draft a new release** ile `v1.0.0` gibi bir etiket oluşturulur ve indirilen APK
-sürüme eklenir. Sürüm numarası `mobile/app.json` içindeki `version` alanıdır.
+Sürüm yayınlamak için **Releases → Draft a new release** ile `v1.6.0` gibi bir etiket oluşturulup yayımlanır; APK
+derlenip sürüme kendiliğinden eklenir (~15 dk). Var olan bir sürüme eklemek için **Actions → Android APK → Run
+workflow** ve "Sürüm etiketi" alanı kullanılır. Sürüm numarası `mobile/app.json` içindeki `version` alanıdır.
 
 Alternatif: Expo hesabıyla `npx eas-cli build -p android --profile preview`.
 
