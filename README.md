@@ -57,6 +57,8 @@ projeksiyon için panel). İkisi aynı veri sözleşmesini, aynı değerlendirme
 - **Kamera analizi** — Makine Öğrenmesi projesinin canlı programı aynı kamerayla sınıfın durumunu (odaklanmış,
   dikkati dağınık, uykulu), altı yüz ifadesini ve yorgunluğu tahmin eder; uygulamada sınıfın özeti ve her kişinin
   durumunun çizildiği canlı görüntü gösterilir. Program ayrı depodadır (`aeroclass-ml`).
+- **Makine öğrenmesiyle sınıf durumu** — aynı program sensörlerin son 70 dakikasından klimanın açık olup olmadığını,
+  sıcaklık sensörünün sağlamlığını ve sınıfın genel durumunu tahmin eder (Analiz ekranı).
 - **Gizlilik** — görüntü buluta hiç gitmez ve kaydedilmez; internete yalnızca anonim sayı çıkar. Canlı görüntü
   yalnızca okulun yerel ağında, erişim anahtarıyla ve kullanıcı açtığında gösterilir.
 - **Simülasyon modu** — donanım olmadan tüm uygulama çalışır; sunum için hazır senaryolar (havasız sınıf,

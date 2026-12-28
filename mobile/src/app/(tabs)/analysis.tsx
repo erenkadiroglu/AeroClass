@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon';
 import { InsightCard } from '@/components/InsightCard';
 import { Card, Chip, SectionLabel } from '@/components/kit';
 import { ReportsView } from '@/components/ReportsView';
+import { RoomStateCard } from '@/components/RoomStateCard';
 import { ScoreHero } from '@/components/ScoreHero';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
@@ -29,6 +30,7 @@ function LiveInsights() {
   return (
     <>
       <ScoreHero />
+      <RoomStateCard />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={styles.chipRow}>
         <Chip label="Tümü" active={group === 'all'} onPress={() => setGroup('all')} />
         {chips.map((g) => (

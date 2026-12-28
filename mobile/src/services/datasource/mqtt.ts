@@ -15,6 +15,7 @@ import type { DataSource, DataSourceHandlers, MqttConfig } from './types';
  * - sensör düğümleri: `<sensorRoot>/#` (yazılımın şeması, bkz. `firmware.ts`)
  * - kişi sayımı: `<prefix>/<roomId>/occupancy` ve `…/status/vision` (bkz. `schema.ts`)
  * - kamera analizi (ML programı): `<prefix>/<roomId>/analysis` ve `…/status/analysis` (bkz. `classAnalysis.ts`)
+ * - sınıf durumu modelleri: `<prefix>/<roomId>/roomstate` ve `…/status/roomstate` (bkz. `roomState.ts`)
  */
 export class MqttDataSource implements DataSource {
   readonly kind = 'mqtt' as const;
@@ -52,7 +53,7 @@ export class MqttDataSource implements DataSource {
 
     client.on('connect', () => {
       handlers.onConnection('online', this.cfg.url);
-      client.subscribe([this.sensors.all, this.t.occupancy, this.t.visionStatus, this.t.reports, this.t.recorderStatus, this.t.analysis, this.t.analysisStatus], { qos: 0 }, (err) => {
+      client.subscribe([this.sensors.all, this.t.occupancy, this.t.visionStatus, this.t.reports, this.t.recorderStatus, this.t.analysis, this.t.analysisStatus, this.t.roomState, this.t.roomStateStatus], { qos: 0 }, (err) => {
         if (err) handlers.onConnection('error', `Abonelik başarısız: ${err.message}`);
       });
     });

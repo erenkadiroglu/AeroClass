@@ -87,6 +87,17 @@ describe('ortak veri hattı', () => {
     assert.equal(useLive.getState().analysis, undefined);
   });
 
+  it('sınıf durumu modelleri: sonuç saklanır, servis kapanınca silinir, değerlendirmeye karışmaz', () => {
+    pipeline.ingest(vision('status/roomstate', { online: true, fw: 'aeroclass-ml-1' }));
+    pipeline.ingest(vision('roomstate', { v: 1, ready: true, people: 9, sensor: { ok: true }, ac: { state: 'on', p: 0.9 }, room: 'full_cool' }));
+    const s = useLive.getState();
+    assert.equal(s.roomState?.room, 'full_cool');
+    assert.equal(s.evaluation, undefined);
+    assert.equal(s.messages[0]?.title, 'Sınıf durumu modelleri · sonuç');
+    pipeline.ingest(vision('status/roomstate', { online: false }));
+    assert.equal(useLive.getState().roomState, undefined);
+  });
+
   it('sayım duraklatılınca servis çevrimdışı sayılmaz ve uyarı üretilmez', () => {
     pipeline.ingest(vision('occupancy', { count: 3 }));
     pipeline.ingest(vision('status/vision', { online: true, camera: 'ok', paused: true }));

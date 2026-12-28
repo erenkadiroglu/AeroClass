@@ -8,6 +8,7 @@ bağlıdır. Sözleşmenin iki parçası vardır:
 | **Sensör düğümleri** (Sol, Orta, Sağ) | Düğüm yazılımı (`aeroclass_sol/orta/sag.ino`) | `aeroforge/aeroclass/d101/` | **FW 0.6** |
 | **Kişi sayımı** (kamera + YOLO) | Bu depo, `vision/` | `aeroclass/sinif-101/` | `v` = 1 |
 | **Kamera analizi** (durum, ifade, yorgunluk) | Makine Öğrenmesi projesi, `aeroclass-ml` deposu (`canli/aeroclass.py`) | `aeroclass/sinif-101/` | `v` = 1 |
+| **Sınıf durumu** (klima, sıcaklık sensörü, genel durum) | Makine Öğrenmesi projesi, `aeroclass-ml` deposu (`sinif_durumu/`) | `aeroclass/sinif-101/` | `v` = 1 |
 
 **v3'te değişen (1.5.0):** Düğümlerin gerçek yazılımı kendi şemasıyla (Türkçe alan adları, iç içe nesneler, `null` =
 ölçüm yok) yayın yapıyor. Yazılıma dokunmak yerine uygulama bu şemayı okur (`mobile/src/domain/firmware.ts`). Eski
@@ -43,9 +44,11 @@ Konu adında Türkçe karakter yoktur (`sag-01`). Uygulama `sag`, `SAĞ`, `aeroc
 | `aeroclass/sinif-101/status/recorder` | Kayıt servisi (LWT) | **Evet** | Rapor yayımlandıkça / kopunca | Kayıt servisi durumu |
 | `aeroclass/sinif-101/analysis` | Kamera analizi programı | Hayır | 2 sn'de bir | **Kamera analizi** ekranı |
 | `aeroclass/sinif-101/status/analysis` | Kamera analizi programı (LWT) | **Evet** | Bağlanınca / kopunca | Program durumu, canlı görüntü adresi |
+| `aeroclass/sinif-101/roomstate` | Sınıf durumu modelleri | Hayır | 30 sn'de bir | **Analiz** ekranı, "Makine öğrenmesi: sınıf durumu" kartı |
+| `aeroclass/sinif-101/status/roomstate` | Sınıf durumu modelleri (LWT) | **Evet** | Bağlanınca / kopunca | Kartın görünürlüğü, servis durumu |
 
 Uygulama `<kök>/#` ile düğümlere, ayrıca kişi sayımının iki başlığına, kayıt servisinin `report/+` ve
-`status/recorder` başlıklarına ve kamera analizinin iki başlığına abone olur. Kökün altındaki diğer başlıklar (sınıf
+`status/recorder` başlıklarına, kamera analizinin ve sınıf durumunun ikişer başlığına abone olur. Kökün altındaki diğer başlıklar (sınıf
 bilgisayarının yayımladığı `sinif/…`, `kamera-01/…`, `pc-01/durum` ve `…/komut`) yok sayılır.
 
 Kök, sınıf kimliği ve önek **Ayarlar › EMQX Cloud bağlantısı** bölümünden değiştirilebilir (mobil ve web aynı).
@@ -330,6 +333,39 @@ Biçimi bozuk isteğe bağlı bir alan yalnızca kendisi yok sayılır. 10 saniy
 `preview`, kişi sayımındaki canlı görüntüyle aynı yoldur: görüntü broker'dan geçmez, telefon aynı ağdaysa
 bilgisayardan (`/view?token=…`, `/stream.mjpg?token=…`, varsayılan port **8091**) çeker. Görüntüde her kişinin köşeleri
 durumunun renginde çizilir, altında durumu, ifadesi ve yorgunluğu yazar. Anahtar her açılışta yeniden üretilir.
+
+## `roomstate` ve `status/roomstate` (sınıf durumu)
+
+Makine Öğrenmesi projesinde Hüseyin'in üç modeli: klima açık mı (Extra Trees), sıcaklık sensörü sağlam mı (One-Class
+SVM), sınıfın genel durumu ne (K-means). `aeroclass-ml` programı `--aeroclass <vision/.env>` ile başlayınca çalışır:
+düğümlerin `telemetri` mesajlarını, kişi sayısını (`occupancy` ya da `analysis`) ve dış havayı (Open-Meteo) dinler,
+son 70 dakikayı 10 dakikalık ortalamalara çevirir. Geçmişi kayıt servisinin veritabanından yalnızca okuyarak tamamlar.
+
+| Modelin girdisi | Kaynak |
+| --- | --- |
+| Ana sıcaklık | Sol DS18B20 (`dis_sicaklik_c`: adı "dış" olsa da sınıfın içini ölçer) |
+| Yedek sıcaklık | Orta ve Sağ DHT11 (ikisi de varsa ortalama) |
+| Nem | Orta DHT11, yoksa Sağ |
+| Dış sıcaklık ve nem | Open-Meteo; konum `vision/.env` içindeki `SINIF_KONUM` (0,1 dereceye yuvarlanıp gönderilir) |
+
+```json
+{ "v": 1, "ts": 1797013000, "ready": true, "at": 1797012600, "inHours": true, "people": 25, "temp": 21.4, "hum": 46,
+  "outTemp": 6.2, "sensor": { "ok": true }, "ac": { "state": "on", "p": 0.94 }, "room": "full_cool" }
+```
+
+| Alan | Açıklama |
+| --- | --- |
+| `ready` | Yeterli ölçüm var mı — **zorunlu**. `false` ise yalnızca `missing` ve `steps` gelir. |
+| `missing` | Eksik girdiler: `temp`, `hum`, `backup`, `people`, `weather` |
+| `steps` | Ana sıcaklığın dolu 10 dakikalık adımı (`have`) ve gereken (`need` = 7) |
+| `at`, `inHours` | Sonucun ait olduğu an; modellerin eğitildiği saatlerde mi (hafta içi 08.00–18.00) |
+| `sensor` | `ok`; değilse `fault`: `jump` (ani sıçrama), `stuck` (sınıf ısınıp soğurken 1 saat aynı değer), `mismatch` (yedekle uyumsuz) |
+| `ac` | `state`: `on`, `off`, `uncertain` (olasılık 0,35–0,65); `p`: açık olma olasılığı |
+| `room` | `full_warming`, `full_mild`, `full_cool`, `empty_mild`, `empty_cool`, `empty_cold`, `empty_cooling` |
+
+Sensör arızalıyken `ac` ve `room` gönderilmez: ikisi de o sıcaklığa dayanır. Üç dakikadan eski sonuç gösterilmez.
+Bu klima tahmini, uygulamanın menfez sıcaklığından hesapladığı klima durumundan bağımsızdır; ortam skorunu ve önerileri
+etkilemez. `status/roomstate` retained'dir: `{"online": true, "fw": "aeroclass-ml-1"}`, kapanınca `{"online": false}`.
 
 ## Elle deneme
 

@@ -1,6 +1,7 @@
 import { analysisFlowDetail } from './classAnalysis';
 import type { FwKind } from './firmware';
 import { nodeDef, nodeLabel } from './nodes';
+import { roomFlowDetail } from './roomState';
 
 /**
  * Veri akışı günlüğünde her mesajın başlığı: genel "Sensör" yerine hangi düğümden ve hangi sensörlerden
@@ -54,7 +55,8 @@ export type FlowRoute =
   | { fw: { node: string; kind: FwKind } }
   | { vision: 'occupancy' | 'status' | 'command' }
   | { recorder: 'day' | 'lessons' | 'week' | 'status' }
-  | { analysis: 'data' | 'status' };
+  | { analysis: 'data' | 'status' }
+  | { roomState: 'data' | 'status' };
 
 const RECORDER_TEXT = { day: 'günlük karne', lessons: 'ders raporları', week: 'haftalık rapor', status: 'servis durumu' } as const;
 
@@ -69,6 +71,11 @@ export function describeMessage(route: FlowRoute, payload: string): FlowLabel {
     return route.analysis === 'data'
       ? { title: 'Kamera analizi · sınıfın özeti', detail: analysisFlowDetail(payload) }
       : { title: 'Kamera analizi · program durumu' };
+  }
+  if ('roomState' in route) {
+    return route.roomState === 'data'
+      ? { title: 'Sınıf durumu modelleri · sonuç', detail: roomFlowDetail(payload) }
+      : { title: 'Sınıf durumu modelleri · servis durumu' };
   }
   if ('recorder' in route) {
     const title = `Kayıt servisi · ${RECORDER_TEXT[route.recorder]}`;

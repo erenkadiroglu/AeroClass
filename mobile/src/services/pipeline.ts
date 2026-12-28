@@ -6,6 +6,7 @@ import { describeMessage } from '@/domain/flowLabel';
 import { co2Forecast, trackAdvice, type AuxKey, type AuxSeries } from '@/domain/insights';
 import { combineNodes, nodeSummaries, VISION_NODE } from '@/domain/nodes';
 import { parseRecorderStatus, parseReport, shiftedReports, type RecorderRoute } from '@/domain/reports';
+import { parseRoomState, parseRoomStateStatus } from '@/domain/roomState';
 import { parseOccupancy, parseStatus, topics } from '@/domain/schema';
 import { withRoomCapacity } from '@/domain/thresholds';
 import type { Channel, MetricKey, SourceMode, Thresholds, VisionCommand } from '@/domain/types';
@@ -56,10 +57,11 @@ export interface PipelinePlatform {
 
 /** Bir konunun ne olduğu: sensör düğümü mesajı (yazılımın şeması) ya da kişi sayımı mesajı. */
 export type Route =
-  | { channel: Channel; fw: FwTopic; vision?: undefined; recorder?: undefined; analysis?: undefined }
-  | { channel: Channel; fw?: undefined; vision: 'occupancy' | 'status' | 'command'; recorder?: undefined; analysis?: undefined }
-  | { channel: Channel; fw?: undefined; vision?: undefined; recorder: RecorderRoute; analysis?: undefined }
-  | { channel: Channel; fw?: undefined; vision?: undefined; recorder?: undefined; analysis: 'data' | 'status' };
+  | { channel: Channel; fw: FwTopic; vision?: undefined; recorder?: undefined; analysis?: undefined; roomState?: undefined }
+  | { channel: Channel; fw?: undefined; vision: 'occupancy' | 'status' | 'command'; recorder?: undefined; analysis?: undefined; roomState?: undefined }
+  | { channel: Channel; fw?: undefined; vision?: undefined; recorder: RecorderRoute; analysis?: undefined; roomState?: undefined }
+  | { channel: Channel; fw?: undefined; vision?: undefined; recorder?: undefined; analysis: 'data' | 'status'; roomState?: undefined }
+  | { channel: Channel; fw?: undefined; vision?: undefined; recorder?: undefined; analysis?: undefined; roomState: 'data' | 'status' };
 
 const FW_CHANNEL: Record<FwTopic['kind'], Channel> = {
   telemetri: 'telemetry',
@@ -83,6 +85,8 @@ export function routeOf(topic: string, cfg: Pick<MqttConfig, 'prefix' | 'roomId'
   if (topic === t.recorderStatus) return { channel: 'status', recorder: 'status' };
   if (topic === t.analysis) return { channel: 'occupancy', analysis: 'data' };
   if (topic === t.analysisStatus) return { channel: 'status', analysis: 'status' };
+  if (topic === t.roomState) return { channel: 'event', roomState: 'data' };
+  if (topic === t.roomStateStatus) return { channel: 'status', roomState: 'status' };
   return undefined;
 }
 
@@ -256,6 +260,14 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
         const s = parseAnalysisStatus(msg.payload, msg.receivedAt);
         valid = !!s;
         if (s) live.setAnalysisStatus(s);
+      } else if (route.roomState === 'data') {
+        const r = parseRoomState(msg.payload, msg.receivedAt);
+        valid = !!r;
+        if (r) live.setRoomState(r);
+      } else if (route.roomState === 'status') {
+        const s = parseRoomStateStatus(msg.payload, msg.receivedAt);
+        valid = !!s;
+        if (s) live.setRoomStateStatus(s);
       } else if (route.recorder === 'status') {
         const s = parseRecorderStatus(msg.payload, msg.receivedAt);
         valid = !!s;
@@ -277,14 +289,14 @@ export function createPipeline(platform: PipelinePlatform): Pipeline {
       payload: msg.payload,
       valid,
       ...describeMessage(
-        route.fw ? { fw: route.fw } : route.recorder ? { recorder: route.recorder } : route.analysis ? { analysis: route.analysis } : { vision: route.vision },
+        route.fw ? { fw: route.fw } : route.recorder ? { recorder: route.recorder } : route.analysis ? { analysis: route.analysis } : route.roomState ? { roomState: route.roomState } : { vision: route.vision },
         msg.payload,
       ),
     });
 
     // Durum mesajı da değerlendirmeyi değiştirir (ör. kamera koptu, sayım duraklatıldı). Raporlar ve kamera analizi
     // ortam değerlendirmesine girmez.
-    if (valid && channel !== 'command' && !route.recorder && !route.analysis) reevaluate();
+    if (valid && channel !== 'command' && !route.recorder && !route.analysis && !route.roomState) reevaluate();
   }
 
   /** Simülasyonun ürettiği geçmişi, akış günlüğüne ve uyarılara karıştırmadan grafiklere yükler. */

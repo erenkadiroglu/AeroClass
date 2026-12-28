@@ -125,6 +125,9 @@ yazar (`analysis`); kişi bazlı sonuç gönderilmez. Uygulama bunu **Kamera ana
 (`domain/classAnalysis.ts`); ortam skoru ve öneriler bundan etkilenmez. Canlı görüntüsü kişi sayımındaki gibi yalnızca
 yerel ağdan, anahtarla gelir (port 8091).
 
+Aynı program sensör ölçümlerinden **sınıf durumunu** da söyler (`roomstate`, `domain/roomState.ts`): klima açık mı,
+sıcaklık sensörü sağlam mı, sınıfın genel durumu ne. Kart **Analiz** ekranındadır; servis hiç bağlanmadıysa görünmez.
+
 Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kısa süre kapatmasını bastırır.
 İsteğe bağlı ilgi bölgesi (ROI), kapıdan görünen koridordaki kişileri sayım dışında bırakır.
 

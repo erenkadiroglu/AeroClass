@@ -2,6 +2,22 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.11.0] — 2026-12-28
+
+Makine Öğrenmesi projesinin sınıf durumu modelleri (Hüseyin'in bölümü) uygulamaya bağlandı (mobil).
+
+### Eklendi
+
+- **Analiz ekranında "Makine öğrenmesi: sınıf durumu" kartı:** klima açık mı (olasılığıyla), sıcaklık sensörü sağlam mı
+  (değilse nedeni), sınıfın genel durumu ("Dolu, serin gün" gibi). Yeterli ölçüm yoksa neyin eksik olduğu yazar;
+  servis hiç bağlanmadıysa kart görünmez.
+- Yeni başlıklar `aeroclass/<sınıf>/roomstate` ve `status/roomstate` (sözleşmede "Sınıf durumu").
+- `vision/.env`: dış hava için isteğe bağlı `SINIF_KONUM`.
+
+### Düzeltildi
+
+- EMQX yetki tablosunda `vision` kullanıcısının kayıt servisi için gereken izinleri eksikti (raporlar, düğüm ölçümleri).
+
 ## [1.10.0] — 2026-12-28
 
 Makine Öğrenmesi projesinin kamera analizi uygulamaya bağlandı (mobil; web paneli veri katmanını paylaşır).
