@@ -2,6 +2,22 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.12.0] — 2026-12-28
+
+Sunumda insanlar canlı kameradan, sınıfın ortamı hazırlanmış senaryodan gelir; uygulama ikisini birlikte gösterir (mobil).
+
+### Eklendi
+
+- **Analiz ekranı:** sınıf durumu kartı, bilgisayardaki panelde açık olan senaryonun o anki sonucunu gösterir. Üstünde
+  "Senaryo" etiketi, adı ve saati yazar; yalnızca senaryoda çalışan modeller görünür.
+- **Kamera analizi ekranı:** canlı görüntünün altında ortam senaryosunun tek satırlık özeti.
+- `roomstate` mesajında isteğe bağlı `scenario`, `co2`, `sensorPeople`, `extra` alanları. Sınıfta gerçek sensör sonucu varsa
+  senaryo gönderilmez; panel kapanınca senaryo telefondan kalkar.
+
+### Düzeltildi
+
+- Hiç sensör ölçümü yokken "Ani değişimler" kartı "sensörler tutarlı ölçüyor" demiyor; veri bekleyenler arasında duruyor.
+
 ## [1.11.0] — 2026-12-28
 
 Makine Öğrenmesi projesinin sınıf durumu modelleri (Hüseyin'in bölümü) uygulamaya bağlandı (mobil).

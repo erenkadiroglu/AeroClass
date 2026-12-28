@@ -1,11 +1,11 @@
 import { StyleSheet, View } from 'react-native';
 
-import { roomRows, roomStateView } from '@/domain/roomState';
+import { roomRows, roomStateView, scenarioLine } from '@/domain/roomState';
 import { useNow } from '@/hooks/useNow';
 import { useLive } from '@/store/live';
 import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/ThemeProvider';
-import { space } from '@/theme/tokens';
+import { radius, space } from '@/theme/tokens';
 import { num } from '@/utils/format';
 
 import { Icon } from './Icon';
@@ -34,6 +34,15 @@ export function RoomStateCard() {
       <Card gap={0} style={{ paddingVertical: space.sm }}>
         {view.state === 'live' ? (
           <>
+            {view.room.scenario ? (
+              <View style={[styles.scenario, { borderBottomColor: c.line }]}>
+                <Badge label={`Senaryo · ${view.room.scenario.time}`} />
+                <Txt variant="bodyStrong">{view.room.scenario.name}</Txt>
+                <Txt variant="small" tone="dim">
+                  Ortam ölçülmedi, hazırlanmış senaryodan geliyor.{view.room.scenario.live ? ' Kişi sayısı canlı kameradan.' : ''}
+                </Txt>
+              </View>
+            ) : null}
             {roomRows(view.room).map((r, i) => (
               <View
                 key={r.key}
@@ -61,7 +70,9 @@ export function RoomStateCard() {
               {[
                 view.room.temp !== undefined ? `Sınıf ${num(view.room.temp, 1)} °C` : undefined,
                 view.room.outTemp !== undefined ? `dışarısı ${num(view.room.outTemp, 1)} °C` : undefined,
-                view.room.people !== undefined ? `${num(view.room.people)} kişi` : undefined,
+                view.room.hum !== undefined && view.room.scenario ? `nem %${num(view.room.hum)}` : undefined,
+                view.room.co2 !== undefined ? `CO₂ ${num(view.room.co2)} ppm` : undefined,
+                view.room.people !== undefined ? `${view.room.scenario?.live ? 'kamerada ' : ''}${num(view.room.people)} kişi` : undefined,
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -81,7 +92,32 @@ export function RoomStateCard() {
   );
 }
 
+/** Kamera analizi ekranında görüntünün hemen altında: ortam senaryosunun o anki yorumu, canlı görüntüyle aynı anda. */
+export function ScenarioStrip() {
+  const c = useTheme();
+  const now = useNow(5000);
+  const source = useSettings((s) => s.source);
+  const connection = useLive((s) => s.connection);
+  const status = useLive((s) => s.roomStateStatus);
+  const room = useLive((s) => s.roomState);
+  const view = roomStateView({ source, connection, status, room, now });
+  if (view.state !== 'live' || !view.room.scenario) return null;
+  const { name, time } = view.room.scenario;
+  return (
+    <View style={[styles.strip, { backgroundColor: c.surface, borderColor: c.line }]} accessible accessibilityLabel={`Ortam senaryosu ${name}, saat ${time}. ${scenarioLine(view.room)}`}>
+      <Txt variant="micro" tone="dim" numberOfLines={1}>
+        Ortam senaryosu · {time} · {name}
+      </Txt>
+      <Txt variant="smallStrong" numberOfLines={2}>
+        {scenarioLine(view.room)}
+      </Txt>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  scenario: { gap: space.xs, alignItems: 'flex-start', paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  strip: { marginTop: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm + 2 },
   note: { marginTop: space.xs, paddingBottom: space.xs },
   wait: { gap: space.sm, alignItems: 'flex-start', paddingVertical: space.xs },

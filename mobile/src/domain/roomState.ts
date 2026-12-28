@@ -52,6 +52,12 @@ export const roomStateSchema = z.object({
   sensor: z.object({ ok: z.boolean(), fault: z.string().max(16).optional() }).optional().catch(undefined),
   ac: z.object({ state: z.enum(['on', 'off', 'uncertain']), p: num.min(0).max(1) }).optional().catch(undefined),
   room: z.string().max(24).optional().catch(undefined),
+  // Sunum senaryosu: ortam ölçülmedi, bilgisayardaki panelde açık olan senaryodan geldi. `live`: kişi sayısı canlı kameradan.
+  // Bozuksa mesaj bütünüyle atılır; senaryo hiçbir zaman ölçüm gibi gösterilmez.
+  scenario: z.object({ name: z.string().max(80), time: z.string().max(8), live: z.boolean().optional() }).optional(),
+  co2: num.min(0).max(20000).optional().catch(undefined),
+  sensorPeople: num.int().min(0).max(500).optional().catch(undefined),
+  extra: z.array(z.tuple([z.string().max(40), z.string().max(120)])).max(6).optional().catch(undefined),
 });
 
 export type RoomState = z.infer<typeof roomStateSchema> & { ts: number; receivedAt: number };
@@ -71,7 +77,7 @@ function json(raw: string): unknown {
 export function parseRoomState(raw: string, receivedAt = Date.now()): RoomState | null {
   const r = roomStateSchema.safeParse(json(raw));
   // Hazır olduğunu söyleyen ama sensör kararı taşımayan mesaj anlamsızdır.
-  if (!r.success || (r.data.ready && !r.data.sensor)) return null;
+  if (!r.success || (r.data.ready && !r.data.sensor && !r.data.scenario)) return null;
   return { ...r.data, ts: normalizeTimestamp(r.data.ts, receivedAt), receivedAt };
 }
 
@@ -81,7 +87,7 @@ export function parseRoomStateStatus(raw: string, receivedAt = Date.now()): Room
 }
 
 export interface RoomRow {
-  key: 'ac' | 'sensor' | 'room';
+  key: string;
   icon: string;
   label: string;
   value: string;
@@ -94,6 +100,22 @@ const pct = (v: number) => (v > 0.99 ? '%99 üstü' : `%${Math.round(100 * v)}`)
 
 /** Sonucun üç satırı. Sıcaklık sensörü arızalıysa diğer iki model o ölçüme dayandığı için sonuç vermez. */
 export function roomRows(s: RoomState): RoomRow[] {
+  if (s.scenario) return scenarioRows(s);
+  return modelRows(s);
+}
+
+/** Senaryoda yalnızca çalışan modellerin satırı gösterilir: senaryoda her ölçüm bulunmayabilir. */
+function scenarioRows(s: RoomState): RoomRow[] {
+  const broken = s.sensor?.ok === false;
+  const rows = modelRows(broken ? s : { ...s, sensor: { ok: true } }).filter((r) =>
+    r.key === 'sensor' ? !!s.sensor : r.key === 'ac' ? broken || !!s.ac : broken || !!s.room,
+  );
+  if (s.sensorPeople !== undefined) rows.push({ key: 'people', icon: 'account-group-outline', label: 'Sensörlere göre kişi sayısı', value: `${s.sensorPeople} kişi` });
+  (s.extra ?? []).forEach(([label, value], i) => rows.push({ key: `extra-${i}`, icon: 'chart-line', label: label.charAt(0).toLocaleUpperCase('tr-TR') + label.slice(1), value }));
+  return rows;
+}
+
+function modelRows(s: RoomState): RoomRow[] {
   const broken = !s.sensor?.ok;
   const none = { value: 'Söylenemez', detail: 'Sıcaklık sensörü arızalı' };
   const ac = s.ac;
@@ -124,6 +146,7 @@ export function roomRows(s: RoomState): RoomRow[] {
 
 /** Sonuç henüz yokken ne beklendiği */
 export function roomMissingText(s: RoomState): string {
+  if (s.scenario) return `Senaryo: ${s.scenario.name}, saat ${s.scenario.time}. Modeller karar için önce senaryonun ilk 1 saatini bekliyor.`;
   const miss = (s.missing ?? []).map((m) => MISSING_TEXT[m] ?? m);
   const steps = s.steps && s.steps.have > 0 && s.steps.have < s.steps.need ? ` Toplanan: ${s.steps.have * 10} / ${s.steps.need * 10} dakika.` : '';
   return `Modeller son 70 dakikanın ölçümünü ister.${miss.length ? ` Eksik: ${miss.join(', ')}.` : ''}${steps}`;
@@ -141,11 +164,20 @@ export function roomStateView(i: { source: SourceMode; connection: ConnectionSta
   return { state: 'live', room: i.room };
 }
 
+/** Senaryonun tek satırlık özeti: "Klima açık · Sensör sağlam · Dolu, ılık gün" */
+export function scenarioLine(s: RoomState): string {
+  const low = (v: string) => v.charAt(0).toLocaleLowerCase('tr-TR') + v.slice(1);
+  if (s.sensor?.ok === false) return `Sıcaklık sensörü arızalı: ${low(FAULT_TEXT[s.sensor.fault ?? ''] ?? 'Olağan dışı ölçüm')}`;
+  const parts = roomRows(s).map((r) => (r.key === 'ac' ? `Klima ${low(r.value)}` : r.key === 'sensor' ? `Sensör ${low(r.value)}` : r.key === 'people' ? `Sensörlere göre ${r.value}` : r.key === 'room' ? r.value : `${r.label}: ${r.value}`));
+  return parts.join(' · ');
+}
+
 /** Veri akışı ekranındaki kısa açıklama: "Klima açık · Sensör sağlam · Dolu, serin gün" */
 export function roomFlowDetail(raw: string): string | undefined {
   const s = parseRoomState(raw);
   if (!s) return undefined;
   if (!s.ready) return 'Yeterli ölçüm bekleniyor';
+  if (s.scenario) return `Senaryo ${s.scenario.time} · ${scenarioLine(s)}`;
   if (!s.sensor?.ok) return 'Sıcaklık sensörü arızalı';
   const [ac, , room] = roomRows(s);
   return `Klima ${ac!.value.toLocaleLowerCase('tr-TR')} · ${room!.value}`;

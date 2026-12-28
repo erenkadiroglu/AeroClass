@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseRoomState, parseRoomStateStatus, ROOM_STATE_STALE_MS, roomFlowDetail, roomMissingText, roomRows, roomStateView } from './roomState';
+import { parseRoomState, parseRoomStateStatus, ROOM_STATE_STALE_MS, roomFlowDetail, roomMissingText, roomRows, roomStateView, scenarioLine } from './roomState';
 
 const NOW = 1_797_013_000_000;
 const READY = { v: 1, ts: NOW / 1000, ready: true, at: NOW / 1000, inHours: true, people: 25, temp: 21.4, hum: 46, outTemp: 6, sensor: { ok: true }, ac: { state: 'on', p: 0.94 }, room: 'full_cool' };
@@ -48,6 +48,21 @@ describe('sınıf durumu modelleri', () => {
     assert.equal(roomStateView({ ...base, status, room: parse(READY) }).state, 'live');
     assert.equal(roomStateView({ ...base, status, room: parse({ ready: false }) }).state, 'collecting');
     assert.equal(roomStateView({ ...base, now: NOW + ROOM_STATE_STALE_MS + 1, status, room: parse(READY) }).state, 'stale');
+  });
+
+  it('senaryo ölçüm gibi gösterilmez, yalnızca çalışan modeller yazılır', () => {
+    const scenario = { name: 'Dolu sınıf', time: '14:00', live: true };
+    const full = parse({ ...READY, scenario, extra: [['öneri', 'Pencereyi açın']] });
+    assert.equal(scenarioLine(full), 'Klima açık · Sensör sağlam · Dolu, serin gün · Öneri: Pencereyi açın');
+    assert.equal(roomFlowDetail(JSON.stringify({ ...READY, scenario })), 'Senaryo 14:00 · Klima açık · Sensör sağlam · Dolu, serin gün');
+    // Yalnızca CO₂ olan senaryo: klima ve sensör hakkında bir şey söylenmez
+    const only = parse({ ready: true, scenario, sensorPeople: 22, co2: 900 });
+    assert.deepEqual(roomRows(only).map((r) => [r.key, r.value]), [['people', '22 kişi']]);
+    const broken = parse({ ready: true, scenario, sensor: { ok: false, fault: 'mismatch' } });
+    assert.deepEqual(roomRows(broken).map((r) => r.value), ['Söylenemez', 'Arızalı', 'Söylenemez']);
+    assert.equal(scenarioLine(broken), 'Sıcaklık sensörü arızalı: diğer sensörlerle uyumsuz');
+    assert.match(roomMissingText(parse({ ready: false, scenario })), /^Senaryo: Dolu sınıf, saat 14:00/);
+    assert.equal(parseRoomState(JSON.stringify({ ...READY, scenario: 'bozuk' })), null); // etiketi okunamayan senaryo gösterilmez
   });
 
   it('veri akışı özeti', () => {

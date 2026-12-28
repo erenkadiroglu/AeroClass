@@ -610,7 +610,9 @@ function qualityCards(i: InsightInput): Insight[] {
       ? { text: `${clockText(a.t)} · ${nodeLabel(a.node)} ${m.label.toLocaleLowerCase('tr-TR')} ${d} sıçrayıp geri döndü: sensör gürültüsü`, severity: 'warning' as Severity }
       : { text: `${clockText(a.t)} · ${nodeLabel(a.node)} ${m.label.toLocaleLowerCase('tr-TR')} ${d}: ${stepCause(a.metric, a.delta)}` };
   };
-  out.push({
+  const measured = Object.values(i.nodeHistory).some((m) => Object.values(m).some((pts) => (pts?.length ?? 0) >= 3));
+  if (!measured) out.push({ id: 'anomalies', group: 'quality', icon: 'pulse', title: 'Ani değişimler (30 dk)', value: '—', detail: 'Sensörlerden ölçüm gelmedi.', pending: true });
+  else out.push({
     id: 'anomalies',
     group: 'quality',
     icon: 'pulse',

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AnalysisSummary } from '@/components/AnalysisSummary';
 import { CameraPreview } from '@/components/CameraPreview';
 import { Icon } from '@/components/Icon';
+import { ScenarioStrip } from '@/components/RoomStateCard';
 import { Txt } from '@/components/Txt';
 import { analysisPreview } from '@/domain/classAnalysis';
 import { topics } from '@/domain/schema';
@@ -69,6 +70,8 @@ export default function CameraAnalysis() {
           Yerel ağdan doğrudan · {preview.host} · kaydedilmez · yan çevirmek için sağ alttaki düğme
         </Txt>
       ) : null}
+
+      <ScenarioStrip />
 
       <View style={{ marginTop: space.md }}>
         <AnalysisSummary view={view} now={now} />

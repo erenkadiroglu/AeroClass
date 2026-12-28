@@ -367,6 +367,23 @@ Sensör arızalıyken `ac` ve `room` gönderilmez: ikisi de o sıcaklığa dayan
 Bu klima tahmini, uygulamanın menfez sıcaklığından hesapladığı klima durumundan bağımsızdır; ortam skorunu ve önerileri
 etkilemez. `status/roomstate` retained'dir: `{"online": true, "fw": "aeroclass-ml-1"}`, kapanınca `{"online": false}`.
 
+**Ortam senaryosu (sunum).** Sınıfta sensör sonucu yokken bilgisayardaki panelde bir senaryo açıksa aynı başlıktan o anın
+sonucu gider. Uygulama bunu `scenario` alanından anlar ve "Senaryo" etiketiyle gösterir; ölçüm gibi göstermez.
+Gerçek sensör sonucu varsa senaryo gönderilmez. Panel kapandıktan en çok 2 dakika sonra senaryo yayını durur.
+
+```json
+{ "v": 1, "ts": 1797013000, "ready": true, "scenario": { "name": "Dolu sınıf, klima çalışıyor", "time": "14:00", "live": true },
+  "people": 4, "temp": 25.4, "hum": 45, "outTemp": 18.2, "sensor": { "ok": true }, "ac": { "state": "on", "p": 0.9 }, "room": "full_mild" }
+```
+
+| Alan | Açıklama |
+| --- | --- |
+| `scenario` | `name`, `time` (senaryonun saati), `live`: kişi sayısı canlı kameradan mı |
+| `co2`, `sensorPeople` | Senaryodaki CO₂ (ppm); sensörlerden tahmin edilen kişi sayısı |
+| `extra` | Ekip modellerinin sonuçları: en çok 6 `[ad, değer]` çifti |
+
+Senaryoda yalnızca çalışan modellerin alanları bulunur; `sensor`, `ac` ve `room` olmayabilir.
+
 ## Elle deneme
 
 Mosquitto istemci araçlarıyla EMQX Cloud'a bağlanılır (`emqxsl-ca.crt` EMQX konsolundan indirilir). Şifreler belgeye
