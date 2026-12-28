@@ -21,13 +21,15 @@ export interface CameraPreviewProps {
   allowFullscreen?: boolean;
   /** Çerçevesiz, bulunduğu alanı dolduran görünüm (tam ekran sayfası için) */
   fill?: boolean;
+  /** Tam ekranda hangi görüntü açılır: kişi sayım servisi (varsayılan) ya da kamera analizi programı */
+  liveSource?: 'analysis';
 }
 
 /**
  * Sayım servisinin yerel ağdaki canlı görüntüsü (MJPEG, kişi kutularıyla). Görüntü buluta gitmez.
  * Ekran kapanınca bağlantı da kapanır; servis kimse izlemiyorken görüntü üretmez.
  */
-export function CameraPreview({ viewUrl, host, passTouches, allowFullscreen, fill }: CameraPreviewProps) {
+export function CameraPreview({ viewUrl, host, passTouches, allowFullscreen, fill, liveSource }: CameraPreviewProps) {
   const c = useTheme();
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
@@ -92,7 +94,7 @@ export function CameraPreview({ viewUrl, host, passTouches, allowFullscreen, fil
               </Txt>
             </View>
           ) : null}
-          {allowFullscreen && !loading ? <FullscreenButton onPress={() => router.push('/live')} /> : null}
+          {allowFullscreen && !loading ? <FullscreenButton onPress={() => router.push(liveSource ? { pathname: '/live', params: { src: liveSource } } : '/live')} /> : null}
         </>
       )}
     </View>

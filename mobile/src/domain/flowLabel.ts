@@ -1,3 +1,4 @@
+import { analysisFlowDetail } from './classAnalysis';
 import type { FwKind } from './firmware';
 import { nodeDef, nodeLabel } from './nodes';
 
@@ -52,7 +53,8 @@ export function telemetrySensors(node: string, payload: string): string[] {
 export type FlowRoute =
   | { fw: { node: string; kind: FwKind } }
   | { vision: 'occupancy' | 'status' | 'command' }
-  | { recorder: 'day' | 'lessons' | 'week' | 'status' };
+  | { recorder: 'day' | 'lessons' | 'week' | 'status' }
+  | { analysis: 'data' | 'status' };
 
 const RECORDER_TEXT = { day: 'günlük karne', lessons: 'ders raporları', week: 'haftalık rapor', status: 'servis durumu' } as const;
 
@@ -62,6 +64,11 @@ export function describeMessage(route: FlowRoute, payload: string): FlowLabel {
     const title = `${nodeLabel(node)} düğüm · ${KIND_TEXT[kind]}`;
     if (kind === 'telemetri') return { title, detail: telemetrySensors(node, payload).join(' · ') || undefined };
     return { title };
+  }
+  if ('analysis' in route) {
+    return route.analysis === 'data'
+      ? { title: 'Kamera analizi · sınıfın özeti', detail: analysisFlowDetail(payload) }
+      : { title: 'Kamera analizi · program durumu' };
   }
   if ('recorder' in route) {
     const title = `Kayıt servisi · ${RECORDER_TEXT[route.recorder]}`;

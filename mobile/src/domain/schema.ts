@@ -26,6 +26,9 @@ export const topics = (prefix: string, roomId: string) => {
     reportLessons: `${base}/report/lessons`,
     reportWeek: `${base}/report/week`,
     recorderStatus: `${base}/status/recorder`,
+    /** Kamera analizi (ML programı): sınıfın özeti ve programın retained durumu (`classAnalysis.ts`) */
+    analysis: `${base}/analysis`,
+    analysisStatus: `${base}/status/analysis`,
   };
 };
 

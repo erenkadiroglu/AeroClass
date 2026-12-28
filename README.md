@@ -54,6 +54,9 @@ projeksiyon için panel). İkisi aynı veri sözleşmesini, aynı değerlendirme
 - **Kişi sayımı** — Tapo C200 kameranın görüntüsü bilgisayarda YOLO ile işlenir; sayı anında güncellenir. Kamera
   koparsa kişi sayısı "bilinmiyor" gösterilir, eski sayı gösterilmez. Sayım uygulamadan ya da web panelinden
   duraklatılabilir (sınav, görüşme).
+- **Kamera analizi** — Makine Öğrenmesi projesinin canlı programı aynı kamerayla sınıfın durumunu (odaklanmış,
+  dikkati dağınık, uykulu), altı yüz ifadesini ve yorgunluğu tahmin eder; uygulamada sınıfın özeti ve her kişinin
+  durumunun çizildiği canlı görüntü gösterilir. Program ayrı depodadır (`aeroclass-ml`).
 - **Gizlilik** — görüntü buluta hiç gitmez ve kaydedilmez; internete yalnızca anonim sayı çıkar. Canlı görüntü
   yalnızca okulun yerel ağında, erişim anahtarıyla ve kullanıcı açtığında gösterilir.
 - **Simülasyon modu** — donanım olmadan tüm uygulama çalışır; sunum için hazır senaryolar (havasız sınıf,
@@ -68,6 +71,8 @@ flowchart LR
   C[Tapo C200] -->|RTSP, yerel ağ| V[Kişi sayımı<br/>YOLO11]
   E -- MQTT --> B[(Broker<br/>EMQX Cloud)]
   V -- yalnızca sayı --> B
+  C -->|RTSP, yerel ağ| M[Kamera analizi<br/>durum · ifade · yorgunluk]
+  M -- yalnızca sınıfın özeti --> B
   B -- ölçümler --> R[Kayıt servisi<br/>SQLite]
   R -- raporlar --> B
   B -- MQTT / WebSocket --> A[Mobil<br/>Android]

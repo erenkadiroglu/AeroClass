@@ -70,6 +70,7 @@ function Navigator() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="metric/[key]" options={{ title: '', headerBackTitle: 'Geri' }} />
         <Stack.Screen name="camera" options={{ title: 'Kişi sayımı', headerBackTitle: 'Geri' }} />
+        <Stack.Screen name="camera-analysis" options={{ title: 'Kamera analizi', headerBackTitle: 'Geri' }} />
         <Stack.Screen
           name="live"
           options={{

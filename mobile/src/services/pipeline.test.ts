@@ -72,6 +72,21 @@ describe('ortak veri hattı', () => {
     assert.equal(routeOf(`${VISION}/telemetry/sol`, CFG), undefined);
   });
 
+  it('kamera analizi: özet ve program durumu saklanır, ortam değerlendirmesine karışmaz', () => {
+    assert.equal(routeOf(`${VISION}/analysis`, CFG)?.analysis, 'data');
+    assert.equal(routeOf(`${VISION}/status/analysis`, CFG)?.analysis, 'status');
+    pipeline.ingest(vision('status/analysis', { online: true, preview: { url: 'http://192.168.137.1:8091', token: 'Abc_def-123456789' } }));
+    pipeline.ingest(vision('analysis', { v: 1, ts: clock / 1000, people: 2, faces: 2, measured: 2, states: { focused: 1, distracted: 0, sleepy: 0 } }));
+    const s = useLive.getState();
+    assert.equal(s.analysis?.people, 2);
+    assert.equal(s.analysisStatus?.preview?.url, 'http://192.168.137.1:8091');
+    assert.equal(s.occupancy, undefined); // kişi sayımı servisinin sayısı yerine geçmez
+    assert.equal(s.evaluation, undefined);
+    assert.equal(s.messages[0]?.title, 'Kamera analizi · sınıfın özeti');
+    pipeline.ingest(vision('status/analysis', { online: false }));
+    assert.equal(useLive.getState().analysis, undefined);
+  });
+
   it('sayım duraklatılınca servis çevrimdışı sayılmaz ve uyarı üretilmez', () => {
     pipeline.ingest(vision('occupancy', { count: 3 }));
     pipeline.ingest(vision('status/vision', { online: true, camera: 'ok', paused: true }));

@@ -7,6 +7,7 @@ bağlıdır. Sözleşmenin iki parçası vardır:
 | --- | --- | --- | --- |
 | **Sensör düğümleri** (Sol, Orta, Sağ) | Düğüm yazılımı (`aeroclass_sol/orta/sag.ino`) | `aeroforge/aeroclass/d101/` | **FW 0.6** |
 | **Kişi sayımı** (kamera + YOLO) | Bu depo, `vision/` | `aeroclass/sinif-101/` | `v` = 1 |
+| **Kamera analizi** (durum, ifade, yorgunluk) | Makine Öğrenmesi projesi, `aeroclass-ml` deposu (`canli/aeroclass.py`) | `aeroclass/sinif-101/` | `v` = 1 |
 
 **v3'te değişen (1.5.0):** Düğümlerin gerçek yazılımı kendi şemasıyla (Türkçe alan adları, iç içe nesneler, `null` =
 ölçüm yok) yayın yapıyor. Yazılıma dokunmak yerine uygulama bu şemayı okur (`mobile/src/domain/firmware.ts`). Eski
@@ -40,9 +41,11 @@ Konu adında Türkçe karakter yoktur (`sag-01`). Uygulama `sag`, `SAĞ`, `aeroc
 | `<kök>/sinif/doluluk` | Kişi sayım servisi **ya da** sınıf PC'si (`aeroclass_pc.py`) | **Evet** | Durum değişince + dakikada bir | Kullanılmaz (düğümler okur) |
 | `aeroclass/sinif-101/report/day` · `lessons` · `week` | Kayıt servisi | **Evet** | 5 dk'da bir + ders bitince | **Analiz › Raporlar** |
 | `aeroclass/sinif-101/status/recorder` | Kayıt servisi (LWT) | **Evet** | Rapor yayımlandıkça / kopunca | Kayıt servisi durumu |
+| `aeroclass/sinif-101/analysis` | Kamera analizi programı | Hayır | 2 sn'de bir | **Kamera analizi** ekranı |
+| `aeroclass/sinif-101/status/analysis` | Kamera analizi programı (LWT) | **Evet** | Bağlanınca / kopunca | Program durumu, canlı görüntü adresi |
 
-Uygulama `<kök>/#` ile düğümlere, ayrıca kişi sayımının iki başlığına ve kayıt servisinin `report/+` ve
-`status/recorder` başlıklarına abone olur. Kökün altındaki diğer başlıklar (sınıf
+Uygulama `<kök>/#` ile düğümlere, ayrıca kişi sayımının iki başlığına, kayıt servisinin `report/+` ve
+`status/recorder` başlıklarına ve kamera analizinin iki başlığına abone olur. Kökün altındaki diğer başlıklar (sınıf
 bilgisayarının yayımladığı `sinif/…`, `kamera-01/…`, `pc-01/durum` ve `…/komut`) yok sayılır.
 
 Kök, sınıf kimliği ve önek **Ayarlar › EMQX Cloud bağlantısı** bölümünden değiştirilebilir (mobil ve web aynı).
@@ -286,6 +289,47 @@ Tüm zamanlar **epoch ms**'dir.
 - Rapor 5 dakikada bir, ders bitince ve servis kapanırken yeniden yayımlanır. Gün boyunca kayıt yoksa `report/day`
   yalnızca `date`, `day_start` ve `minutes: 0` içerir.
 - Uygulama alanları esnek okur: bilinmeyen alan yok sayılır, bozuk alan raporun geri kalanını bozmaz.
+
+## `analysis` ve `status/analysis` (kamera analizi)
+
+Makine Öğrenmesi projesinin canlı programı (`aeroclass-ml` deposu) aynı kamerayı izler: kişileri YOLO26 ile bulur,
+yüzleri okuyup altı ifadeyi (CNN, transfer öğrenme), yorgunluğu (yüz noktaları + SVM/RF) ve dikkat durumunu
+tahmin eder. `--aeroclass <vision/.env>` ile başlatılınca kişi sayım servisinin broker ayarlarını kullanır ve iki
+saniyede bir **yalnızca sınıfın özetini** yazar. Kişi bazlı sonuç, görüntü ya da yüz gönderilmez. Uygulamada
+**Panel › Kamera analizi** satırından ve **Kişi sayımı** ekranından açılan **Kamera analizi** ekranında gösterilir.
+
+```json
+{ "v": 1, "ts": 1797013000, "people": 3, "faces": 2, "measured": 2,
+  "states": { "focused": 0.5, "distracted": 0.5, "sleepy": 0.0 },
+  "expressions": { "happy": 0.36, "neutral": 0.45, "surprised": 0.07, "sad": 0.03, "angry": 0.03, "disgusted": 0.05 },
+  "fatigue": 0.21, "learning": { "people": 1, "seconds": 40 }, "fps": 29.8 }
+```
+
+| Alan | Açıklama |
+| --- | --- |
+| `people` | Kameradaki kişi (son 2 sn'nin medyanı) — **zorunlu** |
+| `faces` | Yüzü okunabilen kişi (yaklaşık 4–5 m'den yakın, yüz en az 48 piksel) — **zorunlu** |
+| `measured` | Durumu ölçülebilen kişi (yaklaşık 15 sn yüz ölçümü gerekir) — **zorunlu** |
+| `states` | `measured` kişilerdeki oranlar: odaklanmış, dikkati dağınık, uykulu. Toplamı 1. Kimse ölçülmüyorsa gönderilmez. |
+| `expressions` | Yüzü okunan kişilerin ifade olasılıklarının ortalaması: mutlu, nötr, şaşkın (korkmuş dahil), üzgün, kızgın, iğrenmiş. Toplamı 1. |
+| `fatigue` | Ortalama yorgunluk olasılığı (0–1). Kişinin ilk dakikadaki normali öğrenilmeden gönderilmez. |
+| `learning` | Normali öğrenilen kişi sayısı ve en kısa kalan süre (sn); bu sürede uykululuk söylenmez |
+| `lowLight` | Işığın göz kırpmalarını seçmeye yetmediği kişi sayısı |
+| `reason` | Tek kişi ölçülürken kararın nedeni: `phone`, `looking_away`, `movement`, `eyes` |
+| `fps` | İşlenen kare hızı |
+
+Biçimi bozuk isteğe bağlı bir alan yalnızca kendisi yok sayılır. 10 saniyeden eski özet gösterilmez.
+
+`status/analysis` retained'dir; program kapanınca (ya da LWT ile) `{"online": false}` olur:
+
+```json
+{ "online": true, "fw": "aeroclass-ml-1", "models": { "people": "yolo26x", "expression": "clip_vit_l_kdef_kucuk + …" },
+  "preview": { "url": "http://192.168.137.1:8091", "token": "…" } }
+```
+
+`preview`, kişi sayımındaki canlı görüntüyle aynı yoldur: görüntü broker'dan geçmez, telefon aynı ağdaysa
+bilgisayardan (`/view?token=…`, `/stream.mjpg?token=…`, varsayılan port **8091**) çeker. Görüntüde her kişinin köşeleri
+durumunun renginde çizilir, altında durumu, ifadesi ve yorgunluğu yazar. Anahtar her açılışta yeniden üretilir.
 
 ## Elle deneme
 

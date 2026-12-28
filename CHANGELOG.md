@@ -2,6 +2,21 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [1.10.0] — 2026-12-28
+
+Makine Öğrenmesi projesinin kamera analizi uygulamaya bağlandı (mobil; web paneli veri katmanını paylaşır).
+
+### Eklendi
+
+- **Kamera analizi ekranı:** kamera görüntüsü, istatistikler ve yüz ifadeleri aynı anda, kaydırmadan tek ekranda.
+  Üstte canlı görüntü (her kişinin köşeleri durumunun renginde, altında durumu ve ifadesi), altında sınıfın durumu
+  (odaklanmış, dikkati dağınık, uykulu), kişi, yüzü okunan, ortalama yorgunluk, durum dağılımı ve altı yüz ifadesi;
+  bilgisayardaki ML panelinin sağ sütunuyla aynı bilgiler ve metinler. Yatay tam ekranda görüntü ve sayılar yan yana.
+  Panel ekranında tek satırlık özet, Kişi sayımı ekranında bağlantı.
+- **Canlı görüntü** kişi sayımındaki gibi yalnızca yerel ağdan ve erişim anahtarıyla, yalnızca ekran açıkken.
+- Yeni başlıklar `aeroclass/<sınıf>/analysis` ve `status/analysis` (sözleşmede "Kamera analizi"). Veri akışı
+  ekranında "Kamera analizi · sınıfın özeti" olarak görünür.
+
 ## [1.9.0] — 2026-12-13
 
 Anlaşılırlık sürümü: her ekran, sunumda açıklama gerektirmeden okunabilsin diye (mobil, web ve kayıt servisi 1.5.2).

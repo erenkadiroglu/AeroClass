@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import type { AnalysisStatus, ClassAnalysis } from '@/domain/classAnalysis';
 import type { Evaluation } from '@/domain/evaluate';
 import { emptyAux, updateLinkStats, type AdviceSpan, type AuxKey, type AuxSeries, type NodeLinkStats } from '@/domain/insights';
 import { SENSOR_METRICS } from '@/domain/metrics';
@@ -99,6 +100,9 @@ export interface LiveState {
   adviceSpans: AdviceSpan[];
   /** Kayıt servisinin son raporları (retained) ve servis durumu */
   reports: Reports;
+  /** Kamera analizi (ML programı): sınıfın son özeti ve programın durumu */
+  analysis?: ClassAnalysis;
+  analysisStatus?: AnalysisStatus;
   evaluation?: Evaluation;
   messages: FlowMessage[];
   stats: Record<Channel, ChannelStats>;
@@ -119,6 +123,8 @@ export interface LiveState {
   appendAuxMinutely: (key: AuxKey, p: Point) => void;
   setAdviceSpans: (spans: AdviceSpan[]) => void;
   setReport: <K extends keyof Reports>(key: K, value: Reports[K]) => void;
+  setAnalysis: (a: ClassAnalysis) => void;
+  setAnalysisStatus: (s: AnalysisStatus) => void;
   addAlert: (a: AlertEntry) => void;
   markAlertsRead: () => void;
   clearAlerts: () => void;
@@ -234,6 +240,9 @@ export const useLive = create<LiveState>()((set) => ({
     set((s) => ({ auxMinutely: { ...s.auxMinutely, [key]: pushPoint(s.auxMinutely[key], p, AGG_WINDOW_MS) } })),
   setAdviceSpans: (adviceSpans) => set({ adviceSpans }),
   setReport: (key, value) => set((s) => ({ reports: { ...s.reports, [key]: value } })),
+  setAnalysis: (analysis) => set({ analysis }),
+  // Program kapanınca son özet de silinir; eski bir durum canlıymış gibi kalmasın.
+  setAnalysisStatus: (analysisStatus) => set((s) => ({ analysisStatus, analysis: analysisStatus.online ? s.analysis : undefined })),
 
   addAlert: (a) => set((s) => ({ alerts: [a, ...s.alerts].slice(0, MAX_ALERTS) })),
   markAlertsRead: () => set((s) => ({ alerts: s.alerts.map((a) => (a.read ? a : { ...a, read: true })) })),
@@ -254,6 +263,8 @@ export const useLive = create<LiveState>()((set) => ({
       linkStats: {},
       adviceSpans: [],
       reports: {},
+      analysis: undefined,
+      analysisStatus: undefined,
       evaluation: undefined,
       messages: [],
       stats: emptyStats(),

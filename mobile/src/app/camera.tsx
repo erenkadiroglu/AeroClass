@@ -341,6 +341,7 @@ export default function CameraScreen() {
 
       <View style={{ gap: space.sm, marginTop: space.lg }}>
         {checks[0]?.state !== 'ok' ? <LinkRow icon="lan-connect" label="Bağlantı ayarları" onPress={() => router.navigate('/settings')} /> : null}
+        <LinkRow icon="face-recognition" label="Kamera analizi: durum, ifade, yorgunluk" onPress={() => router.push('/camera-analysis')} />
       </View>
 
       {/* Gizlilik */}

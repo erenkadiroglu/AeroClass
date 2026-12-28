@@ -116,6 +116,15 @@ adres ve anahtarı yazar. Telefon ya da tarayıcı aynı ağdaysa görüntüyü 
 https ile yayımlanırsa tarayıcı http görüntüyü (karışık içerik) engeller; panel bu durumu algılar ve görüntüyü yeni
 sekmede açmayı önerir.
 
+### Kamera analizi (Makine Öğrenmesi projesi)
+
+Sınıftaki insanların durumu ayrı bir programdır (`aeroclass-ml` deposu, `canli/calistir.py --aeroclass`). Aynı
+kamerada kişileri bulur, yüzleri okur; altı yüz ifadesini, yorgunluğu ve dikkat durumunu (odaklanmış, dikkati dağınık,
+uykulu) tahmin eder. Kişi sayım servisinin broker ayarlarını kullanır ve iki saniyede bir yalnızca sınıfın özetini
+yazar (`analysis`); kişi bazlı sonuç gönderilmez. Uygulama bunu **Kamera analizi** ekranında gösterir
+(`domain/classAnalysis.ts`); ortam skoru ve öneriler bundan etkilenmez. Canlı görüntüsü kişi sayımındaki gibi yalnızca
+yerel ağdan, anahtarla gelir (port 8091).
+
 Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kısa süre kapatmasını bastırır.
 İsteğe bağlı ilgi bölgesi (ROI), kapıdan görünen koridordaki kişileri sayım dışında bırakır.
 
@@ -149,5 +158,6 @@ Hareket azaltma (reduce motion) ayarı açık cihazlarda animasyonlar durur.
 | Grafikler | react-native-svg / SVG ile özel çizim (ek grafik kütüphanesi yok) |
 | Düğüm yazılımı | ESP32 Arduino çekirdeği (Arduino IDE), PubSubClient, ArduinoJson 7 |
 | Kişi sayımı | Python, Ultralytics YOLO11n, OpenCV, paho-mqtt 2 |
+| Kamera analizi | Python, YOLO26x, MediaPipe, ONNX Runtime (CNN, transfer öğrenme), scikit-learn, paho-mqtt 2 (ayrı depo) |
 | Broker | EMQX Cloud Serverless (TLS, kimlik doğrulama) |
 | CI/CD | GitHub Actions: tip denetimi, testler, web derleme, firmware derleme, APK üretimi |

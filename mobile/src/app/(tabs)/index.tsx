@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AdviceList } from '@/components/AdviceList';
+import { AnalysisCard } from '@/components/AnalysisCard';
 import { ConnectionBadge } from '@/components/ConnectionBadge';
 import { HomeCamera } from '@/components/HomeCamera';
 import { Icon } from '@/components/Icon';
@@ -162,6 +163,7 @@ export default function Dashboard() {
           active={hvac === 'heating' || hvac === 'cooling'}
         />
       </View>
+      <AnalysisCard />
 
       <View style={[styles.score, { borderColor: c.line }]}>
         <View accessible accessibilityLabel={`Ortam skoru ${ev?.score ?? 'yok'}, ${ev?.scoreLabel ?? ''}`}>
