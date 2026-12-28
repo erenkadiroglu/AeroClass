@@ -2,6 +2,13 @@
 
 Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar.
 
+## [Yayımlanmadı]
+
+### Düzeltildi
+
+- **Uyarılar ekranı (mobil ve web):** ekran ilk değerlendirmeden önce açılınca geliştirme modunda çıkan "getSnapshot" uyarısı
+  giderildi.
+
 ## [1.12.0] — 2026-12-28
 
 Sunumda insanlar canlı kameradan, sınıfın ortamı hazırlanmış senaryodan gelir; uygulama ikisini birlikte gösterir (mobil).

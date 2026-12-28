@@ -18,7 +18,7 @@ export default function Alerts() {
   const c = useTheme();
   const now = useNow(5000);
   const alerts = useLive((s) => s.alerts);
-  const advice = useLive((s) => s.evaluation?.advice ?? []);
+  const advice = useLive((s) => s.evaluation?.advice) ?? [];
   const markRead = useLive((s) => s.markAlertsRead);
   const clear = useLive((s) => s.clearAlerts);
 
