@@ -155,8 +155,8 @@ export function roomMissingText(s: RoomState): string {
 export type RoomStateView = { state: 'live'; room: RoomState } | { state: 'hidden' } | { state: 'collecting' | 'offline' | 'waiting' | 'stale'; reason: string };
 
 export function roomStateView(i: { source: SourceMode; connection: ConnectionState; status?: RoomStateStatus; room?: RoomState; now: number }): RoomStateView {
-  // Servis bu broker'a hiç bağlanmadıysa kart hiç görünmez.
-  if (i.source === 'simulation' || i.connection !== 'online' || (!i.status && !i.room)) return { state: 'hidden' };
+  // Servis bu broker'a hiç bağlanmadıysa kart hiç görünmez. Simülasyonda sonucu uygulamanın kendisi üretir (focusflow/connect.ts).
+  if (i.connection !== 'online' || (!i.status && !i.room)) return { state: 'hidden' };
   if (i.status?.online === false) return { state: 'offline', reason: 'Makine öğrenmesi programı kapalı. Sınıftaki bilgisayarda başlatılınca sonuçlar gelir.' };
   if (!i.room) return { state: 'waiting', reason: 'Program açık; ilk sonuç birazdan gelir.' };
   if (i.now - i.room.receivedAt > ROOM_STATE_STALE_MS) return { state: 'stale', reason: 'Bir süredir sonuç gelmedi; bilgisayarın interneti kopmuş olabilir.' };

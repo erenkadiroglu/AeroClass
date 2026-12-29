@@ -20,6 +20,7 @@ import { METRIC_ORDER, metricTarget, metricValues } from '@/domain/metrics';
 import { HVAC_TEXT, hvacMode, roomReference, windowsText } from '@/domain/nodes';
 import { OCCUPANCY_STATE_TEXT, occupancyFreshness } from '@/domain/occupancy';
 import { cameraPlanState } from '@/domain/roomplan';
+import { useLessonLine } from '@/focusflow/useLessonLine';
 import { useMissingReason } from '@/hooks/useMissing';
 import { useNodes } from '@/hooks/useNodes';
 import { useNow } from '@/hooks/useNow';
@@ -109,6 +110,7 @@ export default function Dashboard() {
   // Kişi sayısı bilinmiyorsa nedeni krokide yazılır (boş sınıf gibi görünmesin).
   const peopleNote = occ.state === 'live' || occ.state === 'waiting' ? undefined : OCCUPANCY_STATE_TEXT[occ.state];
   const advice = ev?.advice ?? [];
+  const lesson = useLessonLine();
 
   return (
     <Screen title={roomName} subtitle={t ? `Son ölçüm ${ago(t.ts, now)}` : 'Ölçüm bekleniyor'} right={<ConnectionBadge />}>
@@ -189,7 +191,7 @@ export default function Dashboard() {
 
       <Section
         title="Öneriler"
-        hint="Ölçümlere göre şu an yapılması gerekenler"
+        hint={lesson ?? 'Ölçümlere göre şu an yapılması gerekenler'}
         right={
           advice.length > 3 ? (
             <Pressable onPress={() => router.navigate('/alerts')} hitSlop={8} accessibilityRole="link">

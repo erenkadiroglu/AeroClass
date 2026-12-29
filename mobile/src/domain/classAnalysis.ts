@@ -158,8 +158,9 @@ export interface AnalysisInput {
 }
 
 export function analysisView(i: AnalysisInput): AnalysisView {
-  if (i.source === 'simulation') {
-    return { state: 'simulation', reason: 'Simülasyonda kamera analizi yok. Gerçek veri için Ayarlar › Veri kaynağı › Canlı (MQTT).' };
+  // Ortam simülasyondayken kamera gerçek olabilir (focusflow/cameraLink.ts); programdan haber yoksa ekran boş kalır.
+  if (i.source === 'simulation' && !i.status && !i.analysis) {
+    return { state: 'simulation', reason: 'Kamera programı bağlı değil. Ayarlar’da EMQX bilgilerini girin ve bilgisayarda programı başlatın; ortam simülasyonda kalabilir.' };
   }
   if (i.connection !== 'online') return { state: 'no-broker', reason: 'Broker bağlantısı bekleniyor.' };
   const a = i.analysis;
@@ -177,7 +178,7 @@ export function analysisView(i: AnalysisInput): AnalysisView {
 
 /** Programın yerel ağdaki canlı görüntüsü (kişi sayım servisinin önizlemesiyle aynı yol). */
 export function analysisPreview(i: Pick<AnalysisInput, 'source' | 'connection' | 'status'>): PreviewAvailability {
-  if (i.source === 'simulation') return { kind: 'simulation', reason: 'Simülasyon modunda gerçek kamera yok.' };
+  if (i.source === 'simulation' && !i.status) return { kind: 'simulation', reason: 'Kamera programı bağlı değil.' };
   if (i.connection !== 'online') return { kind: 'no-broker', reason: 'Önce broker bağlantısı gerekli; görüntünün adresi bu bağlantıyla öğreniliyor.' };
   const s = i.status;
   if (!s?.online) return { kind: 'service-offline', reason: 'Analiz programı çalışmıyor. Sınıftaki bilgisayarda programı başlatın.' };

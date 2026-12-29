@@ -1,6 +1,6 @@
 {
   "name": "aeroclass",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Akıllı sınıf ve ofis ortam izleme uygulaması",
   "author": "Eren KADİROĞLU",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "android": "expo run:android",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "test": "node --experimental-test-module-mocks --import tsx --test \"src/**/*.test.ts\"",
     "simulate": "tsx scripts/simulator.ts",
     "export:web": "expo export --platform web",
     "prebuild": "expo prebuild --platform android --clean"

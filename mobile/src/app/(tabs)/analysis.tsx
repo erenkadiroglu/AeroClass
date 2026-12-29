@@ -12,6 +12,9 @@ import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { Txt } from '@/components/Txt';
 import { INSIGHT_GROUPS, type Insight, type InsightGroup } from '@/domain/insights';
+import { useModel } from '@/focusflow/apply';
+import { modelCards } from '@/focusflow/model';
+import { useSettings } from '@/store/settings';
 import { useInsights } from '@/hooks/useInsights';
 import { useTheme } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
@@ -20,7 +23,9 @@ type Tab = 'live' | 'reports';
 
 function LiveInsights() {
   // Skor kırılımı üstteki koyu panelde gösterilir
-  const cards = useInsights().filter((c) => c.id !== 'score-parts');
+  const result = useModel((s) => s.result);
+  const thresholds = useSettings((s) => s.thresholds);
+  const cards = modelCards(useInsights(), result, thresholds).filter((c) => c.id !== 'score-parts');
   const [group, setGroup] = useState<InsightGroup | 'all'>('all');
   const inGroup = group === 'all' ? cards : cards.filter((c) => c.group === group);
   // Bir şey söyleyen kartlar bölüm bölüm; veri bekleyenler en altta tek satırda toplanır

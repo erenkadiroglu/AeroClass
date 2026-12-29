@@ -4,6 +4,29 @@ Sürümler [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarına uyar
 
 ## [Yayımlanmadı]
 
+## [1.13.0] — 2026-12-29
+
+Makine Öğrenmesi projesinin öneri bölümü (Emine'nin bölümü) uygulamaya eklendi (mobil). Üç bölüm tek öneride birleşir:
+kameradan ölçülen odak, klima ve sensör durumu, CO₂ ve sıcaklık tahmini.
+
+### Eklendi
+
+- **Öneriler:** hava, pencere ve ara için kural yerine model önerisi. "Neden?" sayıları açar; simülasyonda "Uygula" düğmesi
+  öneriyi yerine getirir. Başlığın altında ders süresi ve tahmin edilen ara zamanı yazar.
+- **Analiz ekranı:** CO₂ tahmini (LSTM), sıcaklık tahmini (Random Forest), ara zamanı, ders kalitesi, havanın düzelme
+  süresi ve sonraki ders kartları.
+- **Simülasyonda gerçek kamera:** Ayarlar'da EMQX bilgileri girilmişse ortam simülasyondayken de kamera analizi programı
+  dinlenir; canlı görüntü, durum ve ifadeler görünür. Uygulama bu bağlantıdan hiçbir şey yayımlamaz.
+- Simülasyonda klima, sıcaklık sensörü ve genel durum modelleri uygulamanın içinde çalışır.
+
+### Bilinmesi gerekenler
+
+- Kamera programı bağlı değilse odak üretilmez: kamera ekranı boş kalır, ara zamanı ders süresinden hesaplanır ve gerekçede
+  "Odak ölçülmüyor" yazar.
+- Canlı modda tahminler yalnızca gerçek dersliklerle eğitilen modellerden gelir. Simülasyon modundaki CO₂ modeli gerçek
+  dersliklerle eğitilip simülasyon verisiyle uyarlandı; sıcaklık, klima ve genel durum modelleri simülasyon verisiyle
+  eğitildi. Bu sonuçlar gerçek sınıf için başarı ölçüsü değildir.
+
 ### Düzeltildi
 
 - **Uyarılar ekranı (mobil ve web):** ekran ilk değerlendirmeden önce açılınca geliştirme modunda çıkan "getSnapshot" uyarısı

@@ -122,12 +122,27 @@ Sınıftaki insanların durumu ayrı bir programdır (`aeroclass-ml` deposu, `ca
 kamerada kişileri bulur, yüzleri okur; altı yüz ifadesini, yorgunluğu ve dikkat durumunu (odaklanmış, dikkati dağınık,
 uykulu) tahmin eder. Kişi sayım servisinin broker ayarlarını kullanır ve iki saniyede bir yalnızca sınıfın özetini
 yazar (`analysis`); kişi bazlı sonuç gönderilmez. Uygulama bunu **Kamera analizi** ekranında gösterir
-(`domain/classAnalysis.ts`); ortam skoru ve öneriler bundan etkilenmez. Canlı görüntüsü kişi sayımındaki gibi yalnızca
+(`domain/classAnalysis.ts`); ortam skoru bundan etkilenmez, ara önerisi odak oranını kullanır (aşağıda). Canlı görüntüsü kişi sayımındaki gibi yalnızca
 yerel ağdan, anahtarla gelir (port 8091).
 
 Aynı program sensör ölçümlerinden **sınıf durumunu** da söyler (`roomstate`, `domain/roomState.ts`): klima açık mı,
 sıcaklık sensörü sağlam mı, sınıfın genel durumu ne. Kart **Analiz** ekranındadır; servis hiç bağlanmadıysa görünmez.
 Sınıfta sensör sonucu yokken panelde açık olan ortam senaryosu da bu başlıktan gelir ve "Senaryo" etiketiyle gösterilir.
+
+### Model önerisi (mobil, `src/focusflow/`)
+
+Her değerlendirmede model çalışır; hava, pencere ve ara kurallarının yerine tek öneri koyar. Diğer kurallar (ses, ışık,
+kapasite, cihaz) olduğu gibi kalır. Model hata verirse uygulama kurallarla devam eder. Girdileri: ölçümlerin son
+30 dakikası, kamera analizinden odak oranı (`eren.ts`), klima ve sensör sonucu (`huseyin.ts`, canlı modda `roomstate`).
+
+| | Canlı mod | Simülasyon |
+|---|---|---|
+| CO₂ tahmini | LSTM, 14 gerçek derslik | Aynı LSTM, simülasyon verisiyle uyarlandı; havalandırma hesabıyla ortalanır |
+| Sıcaklık tahmini | Random Forest, 14 gerçek derslik | Random Forest, simülasyon verisi |
+| Klima, genel durum | Bilgisayardaki program (gerçek veri) | Uygulamada, simülasyon verisi |
+| Odak | Kamera programı | Kamera programı; bağlı değilse ölçülmez |
+
+Simülasyonda `cameraLink.ts` broker'a yalnızca kamera analizini dinlemek için bağlanır.
 
 Medyan filtresi tek karelik yanlış tespitleri ve öğrencilerin birbirini kısa süre kapatmasını bastırır.
 İsteğe bağlı ilgi bölgesi (ROI), kapıdan görünen koridordaki kişileri sayım dışında bırakır.

@@ -13,6 +13,8 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { startCameraLink } from '@/focusflow/cameraLink';
+import { connectModel } from '@/focusflow/connect';
 import { initNotifications } from '@/services/notifications';
 import { refreshEvaluation, startRuntime, stopRuntime } from '@/services/runtime';
 import { useSettings } from '@/store/settings';
@@ -20,6 +22,7 @@ import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { font } from '@/theme/tokens';
 
 void SplashScreen.preventAutoHideAsync();
+connectModel();
 
 /** Ayarlar yüklendikten sonra veri akışını başlatır; kaynak veya broker değişince yeniden bağlanır. */
 function RuntimeController() {
@@ -34,7 +37,11 @@ function RuntimeController() {
   useEffect(() => {
     if (!hydrated) return;
     startRuntime();
-    return stopRuntime;
+    const stopCamera = startCameraLink(source, mqtt);
+    return () => {
+      stopCamera();
+      stopRuntime();
+    };
   }, [hydrated, source, mqtt.url, mqtt.username, mqtt.password, mqtt.prefix, mqtt.roomId, mqtt.sensorRoot]);
 
   useEffect(() => {

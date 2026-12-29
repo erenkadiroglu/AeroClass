@@ -60,6 +60,8 @@ projeksiyon için panel). İkisi aynı veri sözleşmesini, aynı değerlendirme
 - **Makine öğrenmesiyle sınıf durumu** — aynı program sensörlerin son 70 dakikasından klimanın açık olup olmadığını,
   sıcaklık sensörünün sağlamlığını ve sınıfın genel durumunu tahmin eder (Analiz ekranı). Sunumda ortam, bilgisayardaki panelde seçilen senaryodan gelebilir;
   o zaman "Senaryo" etiketiyle gösterilir.
+- **Makine öğrenmesiyle öneri** — CO₂ ve sıcaklığın 20 dakika sonrasını tahmin eder; bunu kameradan ölçülen odakla
+  birleştirip pencerenin ne zaman ve kaç dakika açılacağını, aranın ne zaman verileceğini önerir (mobil).
 - **Gizlilik** — görüntü buluta hiç gitmez ve kaydedilmez; internete yalnızca anonim sayı çıkar. Canlı görüntü
   yalnızca okulun yerel ağında, erişim anahtarıyla ve kullanıcı açtığında gösterilir.
 - **Simülasyon modu** — donanım olmadan tüm uygulama çalışır; sunum için hazır senaryolar (havasız sınıf,
